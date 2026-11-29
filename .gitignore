@@ -7,8 +7,9 @@ venv/
 .pytest_cache/
 .coverage
 htmlcov/
-.idea/workspace.xml
-.idea/tasks.xml
+.idea/
+*.iml
+*.docx
 static/screenshots/*
 static/uploads/*
 static/reports/*
