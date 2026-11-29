@@ -364,3 +364,68 @@ body {
 .report-links { display: flex; gap: 10px; flex-wrap: wrap; }
 .link-btn { background: none; border: none; color: var(--accent); cursor: pointer; font-size: 12px; padding: 0; }
 .link-btn:hover { text-decoration: underline; }
+
+/* ========== 表单化录入与字段化查看 ========== */
+.modal.wide { width: 900px; max-height: 88vh; overflow-y: auto; }
+.modal-actions { display: flex; gap: 10px; margin-top: 20px; }
+.btn.btn-danger { background: rgba(248,113,113,0.15); border-color: rgba(248,113,113,0.4); color: var(--danger); }
+.link-btn.danger { color: var(--danger); }
+.form-group textarea { font-family: inherit; font-size: 13px; }
+.form-group input, .form-group textarea, .form-group select { width: 100%; box-sizing: border-box; }
+.form-group .hint { line-height: 1.5; }
+.switch-line { font-size: 12px; color: var(--text-2); display: flex; align-items: center; gap: 7px; }
+.switch-line input { width: auto !important; accent-color: var(--accent); }
+.check-group { display: flex; flex-wrap: wrap; gap: 14px; padding: 8px 0; }
+.check-group label { font-size: 12px; color: var(--text-2); display: flex; align-items: center; gap: 5px; }
+.check-group input { width: auto !important; accent-color: var(--accent); }
+.table-scroll { overflow-x: auto; }
+.cell-clamp { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.empty-hint.small { padding: 14px; font-size: 12px; }
+
+/* 键值、步骤、断言编辑器 */
+.kv-editor, .step-editor, .assert-editor, .case-picker {
+    border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: rgba(0,0,0,0.12);
+}
+.kv-row, .step-row, .assert-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; margin-bottom: 8px; align-items: center; }
+.kv-row.kv-head span { font-size: 11px; color: var(--text-3); }
+.kv-row input, .step-row input, .assert-row input, .assert-row select {
+    background: var(--bg-2); border: 1px solid var(--border-light); color: var(--text);
+    border-radius: 6px; padding: 8px 10px; font-size: 12px; font-family: inherit; outline: none; min-width: 0;
+}
+.kv-row input:focus, .step-row input:focus, .assert-row input:focus, .assert-row select:focus { border-color: var(--accent); }
+.assert-head, .assert-row { grid-template-columns: 1.1fr 1.1fr 1fr 1.1fr auto; }
+.assert-head span { font-size: 11px; color: var(--text-3); }
+.case-check-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; max-height: 240px; overflow-y: auto; }
+.case-check-list label { font-size: 12px; color: var(--text-2); display: flex; align-items: center; gap: 6px; }
+.case-check-list input { width: auto !important; accent-color: var(--accent); }
+
+/* 响应结果：字段卡片而非原始 JSON */
+.response-body { font-family: inherit; font-size: 13px; color: var(--text); white-space: normal; word-break: normal; }
+.response-banner {
+    display: flex; align-items: center; gap: 12px; padding: 10px 14px; margin-bottom: 14px;
+    border-radius: 7px; font-size: 13px;
+}
+.response-banner.ok { background: rgba(52,211,153,0.12); color: var(--success); }
+.response-banner.bad { background: rgba(248,113,113,0.12); color: var(--danger); }
+.response-banner .muted { margin-left: auto; color: var(--text-3); font-size: 11px; }
+.field-rows { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.field-row { display: grid; grid-template-columns: 130px 1fr; gap: 10px; background: var(--panel); padding: 11px 14px; font-size: 12px; }
+.field-label { color: var(--text-3); line-height: 1.6; }
+.field-value { color: var(--text); line-height: 1.6; word-break: break-word; }
+.field-row:has(.table-scroll), .field-row:has(.field-rows) { grid-column: 1 / -1; }
+.field-empty { color: var(--text-3); }
+.field-bool { color: var(--accent); }
+.field-long { max-height: 92px; overflow-y: auto; line-height: 1.7; color: var(--text-2); white-space: pre-wrap; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { padding: 2px 9px; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--border); font-size: 11px; }
+@media (max-width: 900px) {
+    .field-rows { grid-template-columns: 1fr; }
+    .case-check-list { grid-template-columns: 1fr; }
+    .assert-head, .assert-row { grid-template-columns: 1fr 1fr; }
+}
+
+/* 表格内的结构化字段显示为紧凑标签 */
+.data-table .field-rows { display: flex; flex-wrap: wrap; gap: 5px; background: none; border: none; }
+.data-table .field-row { display: inline-flex; gap: 4px; padding: 2px 7px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg-2); font-size: 11px; }
+.data-table .field-label { color: var(--text-3); }
+.data-table .field-value { color: var(--text-2); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
