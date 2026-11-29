@@ -68,12 +68,14 @@ Application startup complete.
 
 | 想要的能力 | 需要准备 | 怎么配置 |
 | --- | --- | --- |
-| 后台自动执行、AI 自动生成 | Redis 缓存服务 | 先执行 `docker compose up -d redis`，再启动后台任务：`celery -A app.core.celery_app.celery_app worker -l info -c 4` |
-| AI 生成用例、失败原因智能分析 | 大模型接口密钥（如 DeepSeek） | 复制 `.env.example` 为 `.env`，填入 `LLM_API_KEY` |
+| 后台自动执行、AI 自动生成（可并行、可追踪） | Redis 缓存服务 | 先执行 `docker compose up -d redis`，再启动后台任务：`celery -A app.core.celery_app.celery_app worker -l info -c 4` |
+| AI 生成用例、失败原因智能分析 | 大模型接口密钥（如 DeepSeek） | 复制 `.env.example` 为 `.env`，填入 `LLM_API_KEY`。未配置时任务仍会执行，但不会真正生成用例，界面会提示配置密钥 |
 | 网页 UI 自动化测试 | agent-browser 浏览器服务 | 在 `.env` 中配置 `BROWSER_AGENT_URL`（默认 `http://127.0.0.1:8001`）并启动该服务 |
 | 正式环境数据库 | MySQL 8 | 执行 `docker compose up -d mysql`，把 `.env` 里的 `DATABASE_URL` 改为 mysql 连接地址，再运行 `alembic upgrade head` 建表 |
 
 > **重要提醒**：直接复制 `.env.example` 为 `.env` 后，数据库会指向 MySQL。如果没启动 MySQL，平台会连不上数据库。**只想快速体验时，不要创建 `.env` 文件**，平台会自动使用本地 SQLite 数据库。
+
+> **关于 Redis 报错**：没有启动 Redis 也没关系——AI 任务会自动改为本机后台执行，界面照常显示进度和结果，不会出现"任务投递失败"。只有当你**启动了 Redis 但没启动 Celery worker** 时，任务才会一直排队，这时按上表启动 worker 即可。
 
 ---
 

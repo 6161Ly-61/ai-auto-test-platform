@@ -1,9 +1,13 @@
 """需求录入、文件解析、场景管理与异步生成任务。"""
 import logging
+import socket
+import threading
 from datetime import datetime
+from urllib.parse import urlparse
 
 from sqlalchemy.orm import Session
 
+from app.core.db import SessionLocal
 from app.core.response import APIError
 from app.core.settings import settings
 from app.models.generation import GenerationTask
@@ -15,18 +19,61 @@ from app.services.service_common import ensure_project_access, get_or_404
 logger = logging.getLogger(__name__)
 
 
+def _broker_available() -> bool:
+    """快速探测消息中间件是否可达（仅针对默认的 Redis 配置）。"""
+    parsed = urlparse(settings.celery_broker_url)
+    if parsed.scheme not in ("redis", "rediss"):
+        return True
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or 6379
+    try:
+        with socket.create_connection((host, port), timeout=0.5):
+            return True
+    except OSError:
+        return False
+
+
+def _run_task_locally(celery_task, record_id: int, *args) -> None:
+    """无 Redis/Celery 时，在后台线程直接执行任务函数，结果仍写入 GenerationTask。"""
+    try:
+        # 任务的 run 方法已经绑定 self，调用参数与 delay 完全一致
+        celery_task.run(*args, record_id)
+        logger.info("本地降级任务执行完成：任务 %s", record_id)
+    except Exception as exc:
+        logger.exception("本地降级任务执行失败：任务 %s", record_id)
+        with SessionLocal() as local_db:
+            record = local_db.get(GenerationTask, record_id)
+            if record and record.status != "success":
+                record.status = "failed"
+                if not record.error_msg:
+                    record.error_msg = f"本地执行失败：{exc}"
+                local_db.commit()
+
+
 def safe_dispatch(db: Session, task_type: str, project_id: int, celery_task, *args) -> GenerationTask:
-    """投递 Celery 任务；Broker 不可用时记录失败状态，不阻塞 API。"""
+    """投递任务：优先 Celery，Redis 不可用时自动降级为本地后台执行，不阻塞 API。"""
     record = GenerationTask(project_id=project_id, task_type=task_type, status="queued")
     db.add(record)
     db.flush()
-    try:
-        async_result = celery_task.delay(*args, record.id)
-        record.celery_id = async_result.id
-    except Exception as exc:
-        record.status = "failed"
-        record.error_msg = f"任务投递失败（请检查 Redis/Celery）：{exc}"
-        logger.warning("Celery 投递失败: %s", exc)
+    dispatched = False
+    if _broker_available():
+        try:
+            async_result = celery_task.delay(*args, record.id)
+            record.celery_id = async_result.id
+            dispatched = True
+        except Exception as exc:
+            logger.warning("Celery 投递失败，改用本地后台执行：%s", exc)
+    else:
+        logger.warning("Redis 未启动，任务 %s 改用本地后台执行", record.id)
+
+    if not dispatched:
+        threading.Thread(
+            target=_run_task_locally,
+            args=(celery_task, record.id, *args),
+            name=f"local-task-{record.id}",
+            daemon=True,
+        ).start()
+
     db.commit()
     db.refresh(record)
     return record

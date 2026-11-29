@@ -286,16 +286,23 @@
             const status = t.status;
             if (status === 'success' || status === 'succeeded' || status === 'completed') {
                 let result = t.result;
-                let summary = '✅ 生成完成。';
-                if (result) {
-                    if (typeof result === 'string') {
-                        try { result = JSON.parse(result); } catch (e) {}
-                    }
-                    if (result && typeof result === 'object') {
-                        const cnt = result.case_count ?? result.count ?? (Array.isArray(result.cases) ? result.cases.length : null);
-                        if (cnt != null) summary += ` 共生成 ${cnt} 条测试用例。`;
-                        else summary += '\n' + JSON.stringify(result, null, 2).slice(0, 800);
-                    }
+                if (typeof result === 'string') {
+                    try { result = JSON.parse(result); } catch (e) {}
+                }
+                const ambiguities = result && Array.isArray(result.ambiguities) ? result.ambiguities.join('；') : '';
+                const noKey = ambiguities.includes('请配置 LLM_API_KEY') || ambiguities.includes('未配置模型密钥');
+                const cnt = result && typeof result === 'object'
+                    ? (result.case_count ?? result.count ?? (Array.isArray(result.cases) ? result.cases.length : null))
+                    : null;
+                let summary;
+                if (noKey) {
+                    summary = '⚠️ 任务已执行完成，但未配置 AI 模型密钥，本次没有生成用例。\n请在项目根目录的 .env 文件中填写 LLM_API_KEY 后重新发送指令。';
+                } else if (cnt === 0) {
+                    summary = '任务已执行完成，但本次没有生成用例。请检查需求内容是否足够具体，或配置 AI 模型密钥后重试。';
+                } else if (cnt != null) {
+                    summary = `✅ 生成完成，共生成 ${cnt} 条测试用例。`;
+                } else {
+                    summary = '✅ 生成完成。\n' + JSON.stringify(result, null, 2).slice(0, 800);
                 }
                 appendMessage('ai', summary);
                 return;
