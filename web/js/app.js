@@ -895,6 +895,7 @@
         'proj.envs': renderEnvList,
         'case.list': renderCaseList,
         'case.create': renderApiPanel.bind(null, findApi('case.create').api),
+        'case.delete': renderCaseDelete,
         'run.create': renderRunCreate,
         'run.list': renderRunList,
         'defect.list': renderDefectList,
@@ -1035,6 +1036,62 @@
                 } catch (e) { toast(e.message, 'error'); }
             });
         });
+    }
+
+    async function renderCaseDelete() {
+        if (!requireProject()) return;
+        const data = await fetchList(`/api/projects/${state.selectedProject}/cases?page=1&page_size=200`);
+        if (!data) return;
+        const items = data.items || [];
+        $('contentBody').innerHTML = `<div class="card">
+            <div class="view-head"><div><h3>删除测试用例</h3><p>下面用表格列出当前项目的全部测试用例。勾选要删除的（可以全选），点「删除选中」即可，不用手填用例编号。已执行过、生成过报告的用例不能删除。</p></div>
+            <button class="btn" id="reloadDelCases">刷新列表</button></div>
+            <div id="delCaseWrap">${items.length ? `<div class="table-scroll"><table class="data-table">
+              <thead><tr><th style="width:48px">勾选</th><th>用例名称</th><th>类型</th><th>优先级</th><th>评审状态</th><th>预期结果</th><th>操作</th></tr></thead>
+              <tbody>${items.map(c => `<tr>
+                <td><input type="checkbox" class="del-case-check" value="${c.id}"></td>
+                <td>${esc(c.case_name)}</td><td>${friendlyType(c.case_type)}</td><td>${esc(c.priority)}</td>
+                <td><span class="status-pill ${statusClass(c.review_status)}">${friendlyStatus(c.review_status)}</span></td>
+                <td><div class="cell-clamp">${esc(c.expected || '—')}</div></td>
+                <td><button class="link-btn danger" data-del-one="${c.id}">删除</button></td></tr>`).join('')}
+              </tbody></table></div>` : '<div class="empty-hint">当前项目还没有用例，无需删除。</div>'}</div>
+            ${items.length ? `<div class="panel-actions">
+                <button class="btn btn-danger" id="delSelectedCases">🗑 删除选中的用例</button>
+                <button class="btn" id="delSelAll">全选</button>
+                <button class="btn" id="delSelNone">全不选</button>
+            </div>` : ''}
+        </div>`;
+        $('reloadDelCases').onclick = renderCaseDelete;
+
+        const deleteCases = async (ids) => {
+            let okCnt = 0, failCnt = 0, failMsg = '';
+            for (const id of ids) {
+                try {
+                    const r = await API.del(`/api/cases/${id}?project_id=${state.selectedProject}`);
+                    if (r.ok && r.body.code === 0) okCnt++;
+                    else { failCnt++; failMsg = (r.body && r.body.message) || '删除失败'; }
+                } catch (e) { failCnt++; failMsg = e.message; }
+            }
+            if (failCnt) toast(`成功删除 ${okCnt} 条，${failCnt} 条未删除：${failMsg}`, 'error');
+            else toast(`已删除 ${okCnt} 条用例`, 'success');
+            renderCaseDelete();
+        };
+
+        const delOneBtns = $('contentBody').querySelectorAll('[data-del-one]');
+        delOneBtns.forEach(b => b.onclick = () => {
+            const id = Number(b.getAttribute('data-del-one'));
+            const c = items.find(x => x.id === id);
+            confirmAction('删除测试用例', `确认删除用例「${c ? c.case_name : id}」吗？它的历史版本也会一起删除，删除后无法恢复。`, () => deleteCases([id]));
+        });
+
+        const selAll = $('delSelAll'), selNone = $('delSelNone'), delSel = $('delSelectedCases');
+        if (selAll) selAll.onclick = () => document.querySelectorAll('.del-case-check').forEach(i => { i.checked = true; });
+        if (selNone) selNone.onclick = () => document.querySelectorAll('.del-case-check').forEach(i => { i.checked = false; });
+        if (delSel) delSel.onclick = () => {
+            const ids = Array.from(document.querySelectorAll('.del-case-check:checked')).map(i => Number(i.value));
+            if (!ids.length) { toast('请先勾选要删除的用例', 'error'); return; }
+            confirmAction('批量删除测试用例', `确认删除勾选的 ${ids.length} 条用例吗？它们的历史版本也会一起删除，删除后无法恢复。`, () => deleteCases(ids));
+        };
     }
 
     async function renderRunCreate() {
