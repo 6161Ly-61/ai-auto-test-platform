@@ -10,12 +10,19 @@ from app.schemas.common import ORMModel
 class ProjectCreate(ORMModel):
     name: str = Field(min_length=1, max_length=100)
     description: str | None = None
+    # 新建项目时顺手写进默认环境，让新手一次配好地址，无需理解"环境"概念
+    web_base_url: str | None = None
+    api_base_url: str | None = None
+    api_doc_url: str | None = None
 
 
 class ProjectUpdate(ORMModel):
     name: str | None = Field(default=None, max_length=100)
     description: str | None = None
     status: str | None = Field(default=None, pattern="^(enabled|disabled)$")
+    web_base_url: str | None = None
+    api_base_url: str | None = None
+    api_doc_url: str | None = None
 
 
 class ProjectOut(ORMModel):

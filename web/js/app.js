@@ -6,6 +6,7 @@
     const state = {
         currentView: 'workbench',
         currentApi: null,
+        openSubs: {},
         projects: [],
         selectedProject: localStorage.getItem('atp_project') || '',
         attachedFiles: [],
@@ -241,6 +242,7 @@
     }
 
     // ---------- 左侧导航 ----------
+    // 大类 → 可选子层级 → 具体功能。state.openSubs 记录展开的子层级。
     function renderNav() {
         const nav = $('navList');
         const wb = REGISTRY.workbench;
@@ -250,52 +252,81 @@
             </button></div>`;
         REGISTRY.groups.forEach(g => {
             const isOpen = state.currentView === g.key;
+            const childApis = (g.apis || []).map(a =>
+                `<button class="nav-child ${state.currentApi === a.key ? 'active' : ''}" data-api="${a.key}" data-group="${g.key}">${a.name}</button>`).join('');
+            const subs = (g.subgroups || []).map(sg => {
+                const subOpen = !!(state.openSubs && state.openSubs[sg.key]) || !!findApiInGroup(g, sg, state.currentApi);
+                const subApis = sg.apis.map(a =>
+                    `<button class="nav-child ${state.currentApi === a.key ? 'active' : ''}" data-api="${a.key}" data-group="${g.key}">${a.name}</button>`).join('');
+                return `<div class="nav-subitem">
+                    <button class="nav-item nav-sub-toggle ${subOpen ? 'open' : ''}" data-sub="${sg.key}">
+                        <span class="nav-label">${sg.name}</span><span class="nav-arrow">▶</span>
+                    </button>
+                    <div class="nav-children ${subOpen ? 'show' : ''}" id="children-${sg.key}">${subApis}</div>
+                </div>`;
+            }).join('');
             html += `<div class="nav-group">
                 <button class="nav-item ${isOpen ? 'open' : ''}" data-group="${g.key}">
                     <span class="nav-icon">${g.icon}</span><span class="nav-label">${g.name}</span>
                     <span class="nav-arrow">▶</span>
                 </button>
                 <div class="nav-children ${isOpen ? 'show' : ''}" id="children-${g.key}">
-                    ${g.apis.map(a => `<button class="nav-child ${state.currentApi === a.key ? 'active' : ''}"
-                        data-api="${a.key}" data-group="${g.key}">${a.name}</button>`).join('')}
+                    ${childApis}${subs}
                 </div>
             </div>`;
         });
         nav.innerHTML = html;
         nav.querySelectorAll('[data-view="workbench"]').forEach(b => b.onclick = () => {
-            state.currentView = 'workbench'; state.currentApi = null;
+            state.currentView = 'workbench'; state.currentApi = null; state.currentSubDesc = '';
             renderNav(); renderWorkbench(); setHeader('AI 指令工作台', wb.desc);
         });
         nav.querySelectorAll('[data-group]').forEach(b => b.onclick = () => {
             const key = b.getAttribute('data-group');
             const group = REGISTRY.groups.find(g => g.key === key);
             const wasOpen = b.classList.contains('open');
-            state.currentView = key; state.currentApi = null;
+            state.currentView = key; state.currentApi = null; state.currentSubDesc = '';
+            state.openSubs = {};
             renderNav();
-            if (!wasOpen) { $('children-' + key).classList.add('show'); b.classList.add('open'); }
+            if (!wasOpen) { const el = $('children-' + key); if (el) el.classList.add('show'); b.classList.add('open'); }
             if (key === 'projects') renderProjectList();
             else if (key === 'cases') renderCaseList();
-            else if (key === 'runs') renderRunList();
             else if (key === 'reports') renderReportList();
-            else $('contentBody').innerHTML = '<div class="card"><div class="empty-hint">请从左侧选择一个具体功能</div></div>';
-            setHeader(group.name, `共 ${group.apis.length} 个功能，点击子项使用`);
+            else $('contentBody').innerHTML = `<div class="card"><div class="view-head"><div>
+                <h3>${group.name}</h3><p>${group.desc || ''}</p></div></div>
+                <div class="empty-hint">请从左侧选择一个具体功能。</div></div>`;
+            setHeader(group.name, group.desc || '点击子项使用');
+        });
+        nav.querySelectorAll('[data-sub]').forEach(b => b.onclick = (e) => {
+            e.stopPropagation();
+            const subKey = b.getAttribute('data-sub');
+            if (!state.openSubs) state.openSubs = {};
+            state.openSubs[subKey] = !state.openSubs[subKey];
+            renderNav();
         });
         nav.querySelectorAll('[data-api]').forEach(b => b.onclick = () => openApi(b.getAttribute('data-api')));
     }
+    function findApiInGroup(g, sg, key) { return !!sg.apis.find(x => x.key === key); }
 
     function openApi(key) {
         const found = findApi(key);
         if (!found) return;
         state.currentView = found.group.key;
         state.currentApi = key;
+        state.openSubs = state.openSubs || {};
+        if (found.subgroup) state.openSubs[found.subgroup.key] = true;
         renderNav();
+        state.currentSubDesc = found.subgroup ? found.subgroup.desc : '';
         if (CUSTOM_VIEWS[key]) { CUSTOM_VIEWS[key](); setHeader(found.api.name, found.api.desc); }
         else { renderApiPanel(found.api); setHeader(found.api.name, found.api.desc); }
     }
     function findApi(key) {
         for (const g of REGISTRY.groups) {
             const a = g.apis.find(x => x.key === key);
-            if (a) return { group:g, api:a };
+            if (a) return { group:g, subgroup:null, api:a };
+            for (const sg of (g.subgroups || [])) {
+                const sa = sg.apis.find(x => x.key === key);
+                if (sa) return { group:g, subgroup:sg, api:sa };
+            }
         }
         return null;
     }
@@ -445,9 +476,9 @@
                 let summary;
                 if (cnt > 0) {
                     if (mode === '本地规则生成' || ambiguities.includes('本地规则生成')) {
-                        summary = `⚠️ 已生成 ${cnt} 条用例（本地规则生成，未调用 AI 模型），建议人工复核。\n点击左侧「测试用例 → 查看用例列表」即可查看并直接发起执行。`;
+                        summary = `⚠️ 已生成 ${cnt} 条用例（本地规则生成，未调用 AI 模型），建议人工复核。\n下一步：左侧「测试用例 → 用例列表」里核对内容并评审通过，再点「一键执行」。列表右上角可导出 Excel。`;
                     } else {
-                        summary = `✅ 生成完成，共 ${cnt} 条测试用例。已同步到「测试用例 → 查看用例列表」，可直接发起执行。`;
+                        summary = `✅ 生成完成，共 ${cnt} 条测试用例，已同步到「测试用例 → 用例列表」。\n下一步：评审通过后点「一键执行」，列表右上角可导出 Excel。`;
                     }
                 } else if (noKey) {
                     summary = '⚠️ 任务已执行完成，但未配置 AI 模型密钥，本次没有生成用例。\n请在项目根目录的 .env 文件中填写 LLM_API_KEY 后重新发送指令。';
@@ -759,8 +790,11 @@
 
     function renderApiPanel(api) {
         const form = buildForm(api);
+        const tip = state.currentSubDesc
+            ? `<div class="tip-card"><span class="tip-icon">i</span><div>${esc(state.currentSubDesc)}</div></div>` : '';
         $('contentBody').innerHTML = `<div class="card">
             <div class="view-head"><div><h3>${esc(api.name)}</h3><p>${esc(api.desc)}</p></div></div>
+            ${tip}
             ${form.outerHTML}
             <div class="panel-actions">
                 <button class="btn btn-primary" id="btnCall">${api.method === 'GET' ? '查询' : '提交'}</button>
@@ -949,7 +983,8 @@
         $('contentBody').innerHTML = `<div class="card">
             <div class="view-head"><div><h3>测试用例列表</h3><p>在 AI 指令工作台生成或手动新建的用例都会显示在这里。点「查看」可看到完整字段。</p></div>
             <div class="report-links"><button class="btn" id="newCase">＋ 新建用例</button>
-            <button class="btn btn-primary" id="goRun">发起执行 →</button></div></div>
+            <button class="btn" id="exportCases">导出 Excel</button>
+            <button class="btn btn-primary" id="goRun">一键执行（已评审）→</button></div></div>
             <div id="caseTableWrap">${items.length ? `<div class="table-scroll"><table class="data-table">
               <thead><tr><th>用例名称</th><th>类型</th><th>优先级</th><th>评审状态</th><th>预期结果</th><th>操作</th></tr></thead>
               <tbody>${items.map(c => `<tr>
@@ -962,6 +997,12 @@
               </tbody></table></div>` : '<div class="empty-hint">当前项目还没有用例。请到「AI 指令工作台」上传需求生成，或点击右上角新建。</div>'}</div>
         </div>`;
         $('newCase').onclick = () => openApi('case.create');
+        $('exportCases').onclick = async () => {
+            try {
+                await API.download(`/api/projects/${state.selectedProject}/cases/export`, '测试用例.xlsx');
+                toast('用例已导出为 Excel', 'success');
+            } catch (e) { toast(e.message, 'error'); }
+        };
         $('goRun').onclick = () => openApi('run.create');
         $('contentBody').querySelectorAll('[data-view-c]').forEach(b => b.onclick = async () => {
             const id = Number(b.getAttribute('data-view-c'));
@@ -984,16 +1025,21 @@
     async function renderRunCreate() {
         if (!requireProject()) return;
         $('contentBody').innerHTML = `<div class="card">
-            <div class="view-head"><div><h3>发起执行</h3><p>从下面的用例中勾选要执行的项目，点击"开始执行"即可。系统会自动生成测试报告。</p></div>
+            <div class="view-head"><div><h3>发起执行</h3><p>勾选要执行的用例，点“开始执行”即可，系统会自动生成报告。只有评审通过的用例才能执行。</p></div>
             <button class="btn" id="reloadCases">刷新用例</button></div>
             <div id="runCaseWrap"><div class="empty-hint">正在加载用例…</div></div>
             <div class="panel-actions">
                 <button class="btn btn-primary" id="startRun">▶ 开始执行</button>
+                <button class="btn" id="quickRun">⚡ 一键执行全部已评审用例</button>
                 <button class="btn" id="selectAll">全选</button><button class="btn" id="selectNone">全不选</button>
             </div><div id="runProgress"></div>
         </div>`;
         $('reloadCases').onclick = renderRunCreate;
         await loadRunCases();
+        $('quickRun').onclick = () => {
+            document.querySelectorAll('.run-case-check').forEach(i => { i.checked = !!i.getAttribute('data-approved'); });
+            startRun();
+        };
         $('selectAll').onclick = () => document.querySelectorAll('.run-case-check').forEach(i => { i.checked = true; });
         $('selectNone').onclick = () => document.querySelectorAll('.run-case-check').forEach(i => { i.checked = false; });
         $('startRun').onclick = startRun;
@@ -1007,11 +1053,14 @@
         const items = data.items || [];
         if (!items.length) { wrap.innerHTML = '<div class="empty-hint">暂无用例。请先到 AI 指令工作台生成测试用例。</div>'; return; }
         const preselect = state.preselectCases || [];
-        wrap.innerHTML = `<div class="run-case-list">${items.map(c => `<label class="run-case">
-            <input type="checkbox" class="run-case-check" value="${c.id}" ${preselect.includes(c.id) ? 'checked' : ''}>
+        wrap.innerHTML = `<div class="run-case-list">${items.map(c => {
+            const approved = c.review_status === 'approved';
+            return `<label class="run-case">
+            <input type="checkbox" class="run-case-check" value="${c.id}" ${approved ? 'data-approved="1"' : ''} ${preselect.includes(c.id) ? 'checked' : ''}>
             <span><span class="case-name">${esc(c.case_name)}</span>
             <span class="case-meta"> · ${friendlyType(c.case_type)} · ${esc(c.priority || 'P2')} · ${friendlyStatus(c.review_status)}<br>
-            ${esc(c.expected || '未填写预期结果')}</span></span></label>`).join('')}</div>`;
+            ${esc(c.expected || '未填写预期结果')}${approved ? '' : '<br><span style="color:var(--danger)">未评审通过，不可执行</span>'}</span></span></label>`;
+        }).join('')}</div>`;
         state.preselectCases = [];
     }
 

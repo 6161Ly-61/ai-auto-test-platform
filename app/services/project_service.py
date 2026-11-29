@@ -18,8 +18,21 @@ def list_projects(db: Session, page: int = 1, page_size: int = 20):
 def create_project(db: Session, data: ProjectCreate) -> Project:
     if db.query(Project).filter(Project.name == data.name).first():
         raise APIError(400, "项目名称已存在")
+    payload = data.model_dump(exclude_unset=True)
+    address_fields = ("web_base_url", "api_base_url", "api_doc_url")
+    for url_key in ("web_base_url", "api_base_url"):
+        if payload.get(url_key):
+            validate_target_url(payload[url_key])
     project = Project(name=data.name, description=data.description)
     db.add(project)
+    db.flush()
+    # 新手一次填的地址写入默认环境；执行时会自动复用该环境，无需再手动建环境
+    env = Environment(project_id=project.id, env_name="默认环境", headless=1, timeout=30)
+    env.web_base_url = payload.get("web_base_url")
+    env.api_base_url = payload.get("api_base_url")
+    if payload.get("api_doc_url"):
+        env.remark = f"接口文档地址：{payload['api_doc_url']}"
+    db.add(env)
     db.commit()
     db.refresh(project)
     return project
@@ -27,8 +40,26 @@ def create_project(db: Session, data: ProjectCreate) -> Project:
 
 def update_project(db: Session, project_id: int, data: ProjectUpdate) -> Project:
     project = get_or_404(db, Project, project_id, "项目")
-    for key, value in data.model_dump(exclude_unset=True).items():
-        setattr(project, key, value)
+    payload = data.model_dump(exclude_unset=True)
+    address_fields = ("web_base_url", "api_base_url", "api_doc_url")
+    for url_key in ("web_base_url", "api_base_url"):
+        if payload.get(url_key):
+            validate_target_url(payload[url_key])
+    for key, value in payload.items():
+        if key not in address_fields:
+            setattr(project, key, value)
+    # 同步更新默认环境（取最早创建的那条）
+    touches_env = any(k in payload for k in address_fields)
+    if touches_env:
+        env = db.query(Environment).filter(Environment.project_id == project_id).order_by(Environment.id).first()
+        if not env:
+            env = Environment(project_id=project_id, env_name="默认环境", headless=1, timeout=30)
+            db.add(env)
+        for key in ("web_base_url", "api_base_url"):
+            if key in payload:
+                setattr(env, key, payload[key])
+        if "api_doc_url" in payload and payload["api_doc_url"]:
+            env.remark = f"接口文档地址：{payload['api_doc_url']}"
     db.commit()
     db.refresh(project)
     return project

@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     encryption_key: str = "dev-encryption-key-change-me"
     jwt_secret: str = "dev-jwt-secret-change-me"
     jwt_expire_minutes: int = 1440
-    allowed_domains: str = "demo.com,api.demo.com"
+    allowed_domains: str = "demo.com,api.demo.com,taobao.com,tmall.com"
     disk_watermark: float = 0.8
 
     # 判定

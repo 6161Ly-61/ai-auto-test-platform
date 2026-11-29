@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.db import get_db
 from app.core.deps import ensure_project, get_current_user, require_role
 from app.core.response import page, ok
+from app.models.environment import Environment
 from app.schemas.common import PageParams
 from app.schemas.project import EnvironmentCreate, EnvironmentUpdate, ProjectCreate, ProjectUpdate
 from app.services import project_service
@@ -15,10 +16,20 @@ router = APIRouter(prefix="/api", tags=["项目与环境"])
 @router.get("/projects", summary="查看项目列表", description="分页查询项目列表，可指定页码和每页条数。")
 def list_projects(params: PageParams = Depends(), db: Session = Depends(get_db), _: dict = Depends(get_current_user)):
     items, total = project_service.list_projects(db, params.page, params.page_size)
-    return page([{
-        "id": p.id, "name": p.name, "description": p.description,
-        "status": p.status, "created_at": p.created_at, "updated_at": p.updated_at,
-    } for p in items], total, params.page, params.page_size)
+    rows = []
+    for p in items:
+        env = db.query(Environment).filter(Environment.project_id == p.id).order_by(Environment.id).first()
+        doc_url = ""
+        if env and env.remark and env.remark.startswith("接口文档地址："):
+            doc_url = env.remark.split("：", 1)[1]
+        rows.append({
+            "id": p.id, "name": p.name, "description": p.description,
+            "status": p.status, "created_at": p.created_at, "updated_at": p.updated_at,
+            "web_base_url": (env.web_base_url if env else None) or "",
+            "api_base_url": (env.api_base_url if env else None) or "",
+            "api_doc_url": doc_url,
+        })
+    return page(rows, total, params.page, params.page_size)
 
 
 @router.post("/projects", summary="新建项目", description="创建一个新的测试项目。需测试负责人及以上角色。")

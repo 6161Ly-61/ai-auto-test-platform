@@ -1,5 +1,8 @@
 """测试用例管理接口。"""
+from urllib.parse import quote
+
 from fastapi import APIRouter, Depends
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
@@ -7,7 +10,7 @@ from app.core.deps import get_current_user, require_role
 from app.core.response import page, ok
 from app.schemas.case import CaseCreate, CaseReviewRequest, CaseUpdate
 from app.schemas.common import PageParams
-from app.services import case_service, requirement_service
+from app.services import case_service, export_service, requirement_service
 from app.tasks.generation_tasks import generate_ui_cases
 
 router = APIRouter(prefix="/api", tags=["测试用例"])
@@ -32,6 +35,25 @@ def list_cases(
         "priority": c.priority, "tags": c.tags, "review_status": c.review_status,
         "current_version": c.current_version, "created_at": c.created_at, "updated_at": c.updated_at,
     } for c in items], total, params.page, params.page_size)
+
+
+@router.get("/projects/{project_id}/cases/export", summary="导出用例Excel",
+            description="把当前项目的测试用例导出为 Excel 文件，可直接用 Excel 打开。")
+def export_cases(
+    project_id: int,
+    case_type: str | None = None,
+    review_status: str | None = None,
+    db: Session = Depends(get_db),
+    _: dict = Depends(get_current_user),
+):
+    items, _ = case_service.list_cases(db, project_id, case_type, review_status, None, 1, 10000)
+    data = export_service.cases_to_xlsx(items)
+    filename = quote(export_service.export_filename())
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{filename}"},
+    )
 
 
 @router.post("/projects/{project_id}/cases", summary="新建用例", description="手动创建一条测试用例。")
