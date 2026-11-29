@@ -8,7 +8,7 @@ from app.core.response import ok
 from app.models.suite import SuiteItem
 from app.services import suite_service
 
-router = APIRouter(prefix="/api")
+router = APIRouter(prefix="/api", tags=["测试套件"])
 
 
 def suite_out(db: Session, suite) -> dict:
@@ -26,12 +26,12 @@ def suite_out(db: Session, suite) -> dict:
     }
 
 
-@router.get("/projects/{project_id}/suites")
+@router.get("/projects/{project_id}/suites", summary="查看套件列表", description="列出项目下所有测试套件及其包含的用例。")
 def list_suites(project_id: int, db: Session = Depends(get_db), _: dict = Depends(get_current_user)):
     return ok([suite_out(db, s) for s in suite_service.list_suites(db, project_id)])
 
 
-@router.post("/projects/{project_id}/suites")
+@router.post("/projects/{project_id}/suites", summary="新建套件", description="创建一个测试套件，用于把多条用例组合执行。")
 def create_suite(
     project_id: int,
     payload: dict,
@@ -42,7 +42,7 @@ def create_suite(
     return ok(suite_out(db, suite))
 
 
-@router.put("/suites/{suite_id}")
+@router.put("/suites/{suite_id}", summary="修改套件", description="修改测试套件的名称与类型。")
 def update_suite(
     suite_id: int,
     project_id: int,
@@ -58,7 +58,7 @@ def update_suite(
     return ok(suite_out(db, suite))
 
 
-@router.put("/suites/{suite_id}/items")
+@router.put("/suites/{suite_id}/items", summary="配置套件用例", description="设置套件包含哪些用例、执行顺序与失败处理策略。")
 def update_items(
     suite_id: int,
     project_id: int,

@@ -9,10 +9,10 @@ from app.models.generation import GenerationTask
 from app.services import requirement_service
 from app.tasks.generation_tasks import generate_cases, reanalyze_scene
 
-router = APIRouter(prefix="/api")
+router = APIRouter(prefix="/api", tags=["需求与场景"])
 
 
-@router.post("/projects/{project_id}/requirements")
+@router.post("/projects/{project_id}/requirements", summary="提交需求", description="以文字或附件形式提交需求文档，并自动触发 AI 需求分析。")
 def submit_requirement(
     project_id: int,
     text_content: str | None = None,
@@ -32,7 +32,7 @@ def submit_requirement(
     })
 
 
-@router.get("/requirements/{requirement_id}")
+@router.get("/requirements/{requirement_id}", summary="查看需求详情", description="查看某条需求的解析结果、原文和附件信息。")
 def get_requirement(
     requirement_id: int,
     project_id: int,
@@ -47,7 +47,7 @@ def get_requirement(
     })
 
 
-@router.post("/requirements/{requirement_id}/generate-cases")
+@router.post("/requirements/{requirement_id}/generate-cases", summary="按需求生成用例", description="基于已分析的需求异步生成测试用例。需测试负责人及以上角色。")
 def generate_from_requirement(
     requirement_id: int,
     project_id: int,
@@ -61,7 +61,7 @@ def generate_from_requirement(
     return ok({"task_id": task.id, "status": task.status})
 
 
-@router.get("/generation-tasks/{task_id}")
+@router.get("/generation-tasks/{task_id}", summary="查询生成任务", description="查询 AI 生成任务的进度、结果或错误信息。")
 def get_task(
     task_id: int,
     project_id: int,
@@ -78,7 +78,7 @@ def get_task(
     })
 
 
-@router.post("/projects/{project_id}/scenes")
+@router.post("/projects/{project_id}/scenes", summary="新建页面场景", description="登记一个待识别的页面场景（URL 与名称）。")
 def create_scene(
     project_id: int,
     payload: dict,
@@ -93,7 +93,7 @@ def create_scene(
     })
 
 
-@router.get("/projects/{project_id}/scenes")
+@router.get("/projects/{project_id}/scenes", summary="查看场景列表", description="列出该项目下已登记的所有页面场景。")
 def list_scenes(project_id: int, db: Session = Depends(get_db), _: dict = Depends(get_current_user)):
     from app.models.scene import TestScene
 
@@ -103,7 +103,7 @@ def list_scenes(project_id: int, db: Session = Depends(get_db), _: dict = Depend
     } for s in db.query(TestScene).filter(TestScene.project_id == project_id).all()])
 
 
-@router.post("/scenes/{scene_id}/re-analyze")
+@router.post("/scenes/{scene_id}/re-analyze", summary="重新识别场景", description="重新用 AI 分析该页面场景并更新识别结果。")
 def re_analyze_scene(
     scene_id: int,
     project_id: int,

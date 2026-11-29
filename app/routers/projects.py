@@ -9,10 +9,10 @@ from app.schemas.common import PageParams
 from app.schemas.project import EnvironmentCreate, EnvironmentUpdate, ProjectCreate, ProjectUpdate
 from app.services import project_service
 
-router = APIRouter(prefix="/api")
+router = APIRouter(prefix="/api", tags=["项目与环境"])
 
 
-@router.get("/projects")
+@router.get("/projects", summary="查看项目列表", description="分页查询项目列表，可指定页码和每页条数。")
 def list_projects(params: PageParams = Depends(), db: Session = Depends(get_db), _: dict = Depends(get_current_user)):
     items, total = project_service.list_projects(db, params.page, params.page_size)
     return page([{
@@ -21,7 +21,7 @@ def list_projects(params: PageParams = Depends(), db: Session = Depends(get_db),
     } for p in items], total, params.page, params.page_size)
 
 
-@router.post("/projects")
+@router.post("/projects", summary="新建项目", description="创建一个新的测试项目。需测试负责人及以上角色。")
 def create_project(
     payload: ProjectCreate,
     db: Session = Depends(get_db),
@@ -31,7 +31,7 @@ def create_project(
     return ok({"id": project.id, "name": project.name, "status": project.status})
 
 
-@router.put("/projects/{project_id}")
+@router.put("/projects/{project_id}", summary="修改项目", description="修改指定项目的名称、描述和状态。")
 def update_project(
     project_id: int,
     payload: ProjectUpdate,
@@ -42,7 +42,7 @@ def update_project(
     return ok({"id": project.id, "name": project.name, "status": project.status})
 
 
-@router.delete("/projects/{project_id}")
+@router.delete("/projects/{project_id}", summary="删除项目", description="删除指定项目；项目内存在未归档数据时不可删除。仅管理员可用。")
 def delete_project(
     project_id: int,
     db: Session = Depends(get_db),
@@ -52,12 +52,12 @@ def delete_project(
     return ok({"deleted": True})
 
 
-@router.get("/projects/{project_id}/envs")
+@router.get("/projects/{project_id}/envs", summary="查看环境列表", description="列出该项目下配置的所有测试环境。")
 def list_envs(project_id: int, db: Session = Depends(get_db), _: dict = Depends(get_current_user)):
     return ok([project_service.environment_out(e) for e in project_service.list_environments(db, project_id)])
 
 
-@router.post("/projects/{project_id}/envs")
+@router.post("/projects/{project_id}/envs", summary="新建环境", description="为项目新增一个测试环境，如测试服、预发布环境。")
 def create_env(
     project_id: int,
     payload: EnvironmentCreate,
@@ -68,7 +68,7 @@ def create_env(
     return ok(project_service.environment_out(env))
 
 
-@router.put("/envs/{env_id}")
+@router.put("/envs/{env_id}", summary="修改环境", description="修改指定环境的地址、变量等配置。")
 def update_env(
     env_id: int,
     payload: EnvironmentUpdate,
@@ -80,7 +80,7 @@ def update_env(
     return ok(project_service.environment_out(env))
 
 
-@router.post("/envs/{env_id}/check")
+@router.post("/envs/{env_id}/check", summary="检测环境连通性", description="检查环境地址是否可访问，用于执行前的可用性确认。")
 def check_env(
     env_id: int,
     project_id: int,

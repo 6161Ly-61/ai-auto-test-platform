@@ -10,10 +10,10 @@ from app.models._enums import MODEL_STAGES
 from app.core.security import encrypt, mask_value
 from app.services.service_common import get_or_404
 
-router = APIRouter(prefix="/api")
+router = APIRouter(prefix="/api", tags=["系统配置"])
 
 
-@router.get("/model-configs")
+@router.get("/model-configs", summary="查看模型配置", description="列出各阶段使用的 AI 模型配置，密钥脱敏显示。仅管理员可用。")
 def list_model_configs(db: Session = Depends(get_db), _: dict = Depends(require_role("admin"))):
     return ok([{
         "id": c.id, "stage": c.stage, "provider": c.provider,
@@ -23,7 +23,7 @@ def list_model_configs(db: Session = Depends(get_db), _: dict = Depends(require_
     } for c in db.query(ModelConfig).all()])
 
 
-@router.put("/model-configs")
+@router.put("/model-configs", summary="保存模型配置", description="新增或修改某阶段的 AI 模型配置，密钥加密存储。仅管理员可用。")
 def upsert_model_config(
     payload: dict,
     db: Session = Depends(get_db),

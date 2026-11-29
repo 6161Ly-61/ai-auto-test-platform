@@ -10,10 +10,10 @@ from app.schemas.common import PageParams
 from app.services import case_service, requirement_service
 from app.tasks.generation_tasks import generate_ui_cases
 
-router = APIRouter(prefix="/api")
+router = APIRouter(prefix="/api", tags=["测试用例"])
 
 
-@router.get("/projects/{project_id}/cases")
+@router.get("/projects/{project_id}/cases", summary="查看用例列表", description="分页查询用例，支持按类型、评审状态、标签筛选。")
 def list_cases(
     project_id: int,
     case_type: str | None = None,
@@ -34,7 +34,7 @@ def list_cases(
     } for c in items], total, params.page, params.page_size)
 
 
-@router.post("/projects/{project_id}/cases")
+@router.post("/projects/{project_id}/cases", summary="新建用例", description="手动创建一条测试用例。")
 def create_case(
     project_id: int,
     payload: CaseCreate,
@@ -45,7 +45,7 @@ def create_case(
     return ok({"id": case.id, "name": case.case_name, "version": case.current_version})
 
 
-@router.post("/projects/{project_id}/cases/generate")
+@router.post("/projects/{project_id}/cases/generate", summary="AI 生成用例", description="基于项目需求异步生成 UI 测试用例。需测试负责人及以上角色。")
 def generate_cases(
     project_id: int,
     payload: dict,
@@ -58,7 +58,7 @@ def generate_cases(
     return ok({"task_id": task.id, "status": task.status})
 
 
-@router.put("/cases/{case_id}")
+@router.put("/cases/{case_id}", summary="修改用例", description="修改用例内容，系统会自动保存一个历史版本。")
 def update_case(
     case_id: int,
     project_id: int,
@@ -70,7 +70,7 @@ def update_case(
     return ok({"id": case.id, "version": case.current_version})
 
 
-@router.get("/cases/{case_id}/versions")
+@router.get("/cases/{case_id}/versions", summary="查看用例版本", description="列出该用例的所有历史版本快照。")
 def list_versions(
     case_id: int,
     project_id: int,
@@ -84,7 +84,7 @@ def list_versions(
     } for v in versions])
 
 
-@router.post("/cases/{case_id}/rollback")
+@router.post("/cases/{case_id}/rollback", summary="回滚用例版本", description="将用例恢复到指定的历史版本。")
 def rollback_case(
     case_id: int,
     project_id: int,
@@ -96,7 +96,7 @@ def rollback_case(
     return ok({"id": case.id, "version": case.current_version})
 
 
-@router.post("/cases/{case_id}/review")
+@router.post("/cases/{case_id}/review", summary="评审用例", description="通过或驳回用例；只有评审通过的用例才能执行。")
 def review_case(
     case_id: int,
     project_id: int,

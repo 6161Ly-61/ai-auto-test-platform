@@ -12,10 +12,10 @@ from app.core.settings import settings
 from app.schemas.misc import ReportCreate
 from app.services import report_service, service_common
 
-router = APIRouter(prefix="/api")
+router = APIRouter(prefix="/api", tags=["测试报告"])
 
 
-@router.post("/reports")
+@router.post("/reports", summary="生成报告", description="汇总执行数据，异步生成测试总结报告。")
 def create_report(
     project_id: int,
     payload: ReportCreate,
@@ -26,7 +26,7 @@ def create_report(
     return ok({"report_id": report.id, "status": report.status})
 
 
-@router.get("/reports")
+@router.get("/reports", summary="查看报告列表", description="列出项目下已生成的所有测试报告。")
 def list_reports(project_id: int, db: Session = Depends(get_db), _: dict = Depends(get_current_user)):
     return ok([{
         "id": r.id, "project_id": r.project_id, "name": r.name,
@@ -34,7 +34,7 @@ def list_reports(project_id: int, db: Session = Depends(get_db), _: dict = Depen
     } for r in report_service.list_reports(db, project_id)])
 
 
-@router.get("/reports/{report_id}")
+@router.get("/reports/{report_id}", summary="查看报告详情", description="查看报告的正文内容与各格式文件信息。")
 def get_report(
     report_id: int,
     project_id: int,
@@ -51,7 +51,7 @@ def get_report(
     })
 
 
-@router.get("/reports/{report_id}/download")
+@router.get("/reports/{report_id}/download", summary="下载报告", description="下载指定格式的报告文件，支持 docx、md、html。")
 def download_report(
     report_id: int,
     project_id: int,

@@ -1,76 +1,132 @@
 # AI 自动化测试平台
 
-依据《AI自动化测试平台开发交付规格说明书》V1.0 实现的 Python 后端工程，统一管理 **Web UI 功能测试** 与 **HTTP 接口测试**，覆盖需求解析、AI 用例生成、评审、异步执行、证据留存、缺陷跟踪、质量看板与汇总报告。
+一个用 Python 编写的测试管理平台，帮助测试团队统一管理两类测试：**网页界面（UI）功能测试**和 **HTTP 接口测试**。
 
-技术栈：Python 3.11+ / FastAPI / SQLAlchemy 2.x / Celery + Redis / httpx / agent-browser / LangChain / MySQL 8（开发期可 SQLite）。
-
----
-
-## 一、PyCharm 打开与运行
-
-1. PyCharm → `File` → `Open`，选择本目录 `测试平台`，作为**现有解释器环境**打开即可（无需新建项目）。
-2. 配置解释器：`Settings` → `Project: 测试平台` → `Python Interpreter` → 选择 Python 3.11+ 的虚拟环境。
-3. 安装依赖（终端执行）：
-   ```bash
-   python -m pip install -r requirements.txt
-   ```
-4. 复制配置：`cp .env.example .env`，按需修改 `DATABASE_URL`、`LLM_API_KEY` 等。
-   - **零依赖快速启动**：把 `DATABASE_URL` 改为 `sqlite+pysqlite:///./test_platform.db`，可先不启动 MySQL/Redis。
-5. 初始化数据库（二选一）：
-   ```bash
-   python -c "from app.core.db import init_db; init_db()"     # 开发环境直接建表
-   alembic upgrade head                                      # 生产迁移
-   ```
-6. 启动服务：右键 `run.py` → `Run 'run'`，或终端 `python run.py`。
-7. 打开接口文档：<http://127.0.0.1:8000/docs>
-
-> 如需完整异步能力，另起终端启动 Redis 与 Celery：
-> ```bash
-> docker compose up -d redis mysql
-> celery -A app.core.celery_app.celery_app worker -l info -c 4
-> ```
+平台能做的事：把需求文档交给 AI 自动生成测试用例 → 人工评审 → 按批次自动执行 → 留存截图和报文证据 → 跟踪缺陷 → 生成测试报告和质量看板。
 
 ---
 
-## 二、目录结构
+## 一、快速开始（新手照做即可）
+
+### 第 1 步：用 PyCharm 打开项目
+
+1. 打开 PyCharm，点 **File → Open**（中文界面为"文件 → 打开"）。
+2. 选择本文件夹 `测试平台`，点 OK。若弹出"是否信任此项目"，选择信任。
+
+### 第 2 步：选择运行环境
+
+1. 点 **File → Settings**（中文："文件 → 设置"），快捷键 `Ctrl+Alt+S`。
+2. 左侧找到 **Project: 测试平台 → Python Interpreter**（项目 → Python 解释器）。
+3. 点右上角齿轮 → **Add Interpreter → Add Local Interpreter**（添加解释器 → 添加本地解释器）。
+4. 选择 **Existing environment**（现有环境），路径填：
+   ```
+   C:\Users\懿\Desktop\测试平台\.venv\Scripts\python.exe
+   ```
+5. 点 OK 保存。项目已自带 `.venv` 环境和全部依赖，**无需再安装任何软件**。
+
+### 第 3 步：启动平台
+
+在项目根目录找到 `run.py`，**右键 → Run 'run'**（运行）。
+
+看到底部控制台出现下面这行，即表示启动成功：
+
+```
+Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+Application startup complete.
+```
+
+### 第 4 步：打开平台界面
+
+浏览器访问：**<http://127.0.0.1:8000/docs>**
+
+页面会列出 12 个中文分组的测试管理功能（认证与用户、项目与环境、需求与场景、接口管理、测试用例、测试套件、执行与证据、缺陷跟踪、测试报告、质量看板、系统配置、系统状态），每个接口都有中文名称和功能说明。
+
+> 注意：地址请写 `127.0.0.1`，不要写控制台里的 `0.0.0.0`——后者是服务器的监听地址，浏览器直接访问可能被拦截。
+
+### 第 5 步：登录
+
+1. 在页面顶部找到 **认证与用户 → 用户登录**，点右侧的 `Try it out`（试用）。
+2. 在请求示例里填入：
+   ```json
+   {"username": "admin", "password": "admin123"}
+   ```
+3. 点 `Execute`（执行）。返回内容里出现 `access_token` 即为登录成功。这是系统默认管理员账号，正式使用时请尽快修改密码。
+
+### 停止与重启
+
+- 停止：在 PyCharm 控制台按 `Ctrl+C`。
+- 再次启动：重复第 3 步即可。
+
+---
+
+## 二、进阶：启用全部功能
+
+上面的最小启动已经能使用**项目管理、接口测试、用例评审、执行记录、缺陷和报告**等核心功能，且不需要安装数据库。当需要使用下面这些能力时，再按表配置：
+
+| 想要的能力 | 需要准备 | 怎么配置 |
+| --- | --- | --- |
+| 后台自动执行、AI 自动生成 | Redis 缓存服务 | 先执行 `docker compose up -d redis`，再启动后台任务：`celery -A app.core.celery_app.celery_app worker -l info -c 4` |
+| AI 生成用例、失败原因智能分析 | 大模型接口密钥（如 DeepSeek） | 复制 `.env.example` 为 `.env`，填入 `LLM_API_KEY` |
+| 网页 UI 自动化测试 | agent-browser 浏览器服务 | 在 `.env` 中配置 `BROWSER_AGENT_URL`（默认 `http://127.0.0.1:8001`）并启动该服务 |
+| 正式环境数据库 | MySQL 8 | 执行 `docker compose up -d mysql`，把 `.env` 里的 `DATABASE_URL` 改为 mysql 连接地址，再运行 `alembic upgrade head` 建表 |
+
+> **重要提醒**：直接复制 `.env.example` 为 `.env` 后，数据库会指向 MySQL。如果没启动 MySQL，平台会连不上数据库。**只想快速体验时，不要创建 `.env` 文件**，平台会自动使用本地 SQLite 数据库。
+
+---
+
+## 三、平台功能一览
+
+| 分组 | 能做什么 |
+| --- | --- |
+| 认证与用户 | 登录、查看当前账号、管理用户（管理员） |
+| 项目与环境 | 创建项目、配置测试环境、检测环境是否可访问 |
+| 需求与场景 | 提交需求文档、AI 分析需求、生成用例、登记网页场景 |
+| 接口管理 | 管理接口分组、录入接口、导入 OpenAPI 文档、在线调试接口 |
+| 测试用例 | 新建和 AI 生成用例、版本管理、评审用例（评审通过才能执行） |
+| 测试套件 | 把多条用例组合成套件，设定执行顺序和依赖关系 |
+| 执行与证据 | 发起测试、查看结果、下载截图证据、重试失败用例 |
+| 缺陷跟踪 | 登记缺陷、修改状态、发起复测 |
+| 测试报告 | 生成并下载 Word / Markdown / 网页格式的测试报告 |
+| 质量看板 | 查看通过率、失败趋势、缺陷分布等质量指标 |
+| 系统配置 | 配置各阶段使用的 AI 模型（管理员） |
+
+---
+
+## 四、平台规则说明
+
+- 所有数据按项目隔离，不能跨项目查看别人的数据。
+- 用例必须先评审通过，才能加入执行。
+- 某条用例出错不会中断整批测试；前置用例失败时，依赖它的用例标记为"阻塞"。
+- AI 判定把握不足时，结果标记为"待人工复核"，**不会默认判为通过**。
+- 密钥、令牌、密码均加密保存，页面上只显示打码后的内容。
+- 测试成功的截图会自动清理文件、保留记录；失败的截图默认保留供排查。
+
+---
+
+## 五、项目目录说明
 
 ```
 测试平台/
 ├── app/
-│   ├── main.py                 # FastAPI 入口与路由注册
-│   ├── core/                   # 配置、数据库、安全、Celery、统一响应
-│   ├── models/                 # SQLAlchemy 模型（第4章表结构）
-│   ├── schemas/                # Pydantic 请求/响应模型
-│   ├── routers/                # 路由层：校验、鉴权、响应组装
-│   ├── services/               # 业务服务与事务边界
-│   ├── ai/
-│   │   ├── prompts/            # 第7章内置提示词模板
-│   │   ├── chains/             # LangChain 链
-│   │   └── parsers/            # 结构化输出解析
-│   ├── executors/              # 变量池、断言引擎、UI/接口执行器
-│   ├── tasks/                  # Celery 异步任务
-│   └── utils/                  # 文件解析与通用工具
-├── static/{screenshots,uploads,reports}
-├── migrations/                 # Alembic 迁移
-├── tests/                      # 平台自身单元与接口测试
-├── requirements.txt / .env.example / docker-compose.yml
-└── run.py
+│   ├── main.py          # 平台入口，注册所有功能
+│   ├── core/            # 配置、数据库、加密、登录、后台任务
+│   ├── models/          # 数据表结构
+│   ├── schemas/         # 请求与响应的数据格式
+│   ├── routers/         # 对外提供的接口（中文说明在此）
+│   ├── services/        # 业务逻辑
+│   ├── ai/              # AI 提示词、调用链与结果解析
+│   ├── executors/       # 变量替换、断言判断、接口与网页执行器
+│   └── tasks/           # 后台异步任务
+├── static/              # 截图、上传文件、报告存放目录
+├── migrations/          # 数据库迁移脚本
+├── tests/               # 平台自测代码
+└── run.py               # 启动入口
 ```
 
-## 三、关键设计约定
+---
 
-- 所有业务数据按 `project_id` 隔离，跨项目访问返回 403。
-- 统一响应：`{"code": 0, "message": "ok", "data": {...}}`；分页含 `total/items/page/page_size`。
-- 用例须评审通过（`review_status=approved`）才可执行。
-- 单条用例异常不中断批次；结果为 `failed/blocked/error` 时依赖用例置 `blocked`。
-- UI 断言置信度低于 `UI_ASSERT_CONFIDENCE_MIN` 时置 `pending_review`，不得默认判通过。
-- 成功用例删除截图文件但保留 `step_screenshots` 记录并置 `is_deleted=1`；失败截图默认保留。
-- 密钥、Token、密码加密存储并脱敏回显；日志与报告中打码。
+## 六、技术组成（供开发人员参考）
 
-## 四、验收对照
+Python 3.11+ / FastAPI / SQLAlchemy 2.x / Celery + Redis / httpx / agent-browser / LangChain / MySQL 8（开发期可用 SQLite）。
 
-说明书第 10 章 A1–A22 验收项对应实现见 `tests/` 与 `docs/` 接口清单（`/docs` 自动生成）。
-
-## 五、边界
-
-本期不含性能压测、安全渗透与移动端测试；前端工程不在本期交付范围。
+本期不含性能压测、安全渗透与移动端测试；前端界面不在本期交付范围，当前通过自动生成的接口文档页面操作。

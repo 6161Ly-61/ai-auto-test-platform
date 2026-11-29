@@ -42,6 +42,6 @@ def startup() -> None:
         ensure_default_admin(db)
 
 
-@app.get("/health", tags=["system"])
+@app.get("/health", tags=["系统状态"], summary="健康检查", description="返回平台运行状态，用于监控与探活。")
 def health() -> dict:
     return {"code": 0, "message": "ok", "data": {"status": "up"}}
