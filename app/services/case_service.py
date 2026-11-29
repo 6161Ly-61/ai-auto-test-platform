@@ -115,3 +115,27 @@ def list_versions(db: Session, project_id: int, case_id: int):
     case = get_or_404(db, TestCase, case_id, "用例")
     ensure_project_access(db, project_id, case)
     return db.query(CaseVersion).filter(CaseVersion.case_id == case_id).order_by(CaseVersion.version).all()
+
+
+def delete_case(db: Session, project_id: int, case_id: int) -> None:
+    """删除用例及其历史版本、评审记录、套件归属。
+
+    已有执行结果的用例不允许删除，以免测试报告数据残缺。
+    """
+    case = db.query(TestCase).filter(TestCase.id == case_id, TestCase.project_id == project_id).first()
+    if not case:
+        raise APIError(404, "用例不存在", 404)
+    ensure_project_access(db, project_id, case)
+
+    from app.models.result import APICaseResult, UICaseResult
+    from app.models.suite import SuiteItem
+
+    if db.query(UICaseResult).filter(UICaseResult.case_id == case_id).count() or \
+            db.query(APICaseResult).filter(APICaseResult.case_id == case_id).count():
+        raise APIError(400, "该用例已有执行记录，为保留测试报告数据暂不可删除")
+
+    db.query(CaseVersion).filter(CaseVersion.case_id == case_id).delete(synchronize_session=False)
+    db.query(CaseReview).filter(CaseReview.case_id == case_id).delete(synchronize_session=False)
+    db.query(SuiteItem).filter(SuiteItem.case_id == case_id).delete(synchronize_session=False)
+    db.delete(case)
+    db.commit()

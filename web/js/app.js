@@ -746,7 +746,10 @@
                 body[p.n] = value;
             }
         }
-        if (!path.includes('{project_id}')) path = path.replace('{project_id}', encodeURIComponent(state.selectedProject || ''));
+        if (path.includes('{project_id}')) path = path.replace('{project_id}', encodeURIComponent(state.selectedProject || ''));
+        else if (state.selectedProject && query.project_id === undefined && !path.startsWith('/api/auth')) {
+            query.project_id = state.selectedProject;
+        }
         return { path, query, body, missing };
     }
 
@@ -993,7 +996,8 @@
                 <td><div class="cell-clamp">${esc(c.expected || '—')}</div></td>
                 <td><div class="report-links"><button class="link-btn" data-view-c="${c.id}">查看</button>
                   <button class="link-btn" data-edit-c="${c.id}">修改</button>
-                  <button class="link-btn" data-run-case="${c.id}">执行</button></div></td></tr>`).join('')}
+                  <button class="link-btn" data-run-case="${c.id}">执行</button>
+                  <button class="link-btn danger" data-del-c="${c.id}">删除</button></div></td></tr>`).join('')}
               </tbody></table></div>` : '<div class="empty-hint">当前项目还没有用例。请到「AI 指令工作台」上传需求生成，或点击右上角新建。</div>'}</div>
         </div>`;
         $('newCase').onclick = () => openApi('case.create');
@@ -1019,6 +1023,17 @@
         $('contentBody').querySelectorAll('[data-run-case]').forEach(b => b.onclick = () => {
             state.preselectCases = [Number(b.getAttribute('data-run-case'))];
             openApi('run.create');
+        });
+        $('contentBody').querySelectorAll('[data-del-c]').forEach(b => b.onclick = () => {
+            const id = Number(b.getAttribute('data-del-c'));
+            const c = items.find(x => x.id === id);
+            confirmAction('删除测试用例', `确认删除用例「${c ? c.case_name : id}」吗？它的历史版本也会一起删除，删除后无法恢复。`, async () => {
+                try {
+                    const r = await API.del(`/api/cases/${id}?project_id=${state.selectedProject}`);
+                    if (r.ok && r.body.code === 0) { toast('用例已删除', 'success'); renderCaseList(); }
+                    else toast((r.body && r.body.message) || '删除失败', 'error');
+                } catch (e) { toast(e.message, 'error'); }
+            });
         });
     }
 

@@ -92,6 +92,17 @@ def update_case(
     return ok({"id": case.id, "version": case.current_version})
 
 
+@router.delete("/cases/{case_id}", summary="删除用例", description="删除一条测试用例，同时清掉它的历史版本、评审记录和套件归属。已有执行记录的用例不可删除（保留测试报告数据）。")
+def delete_case(
+    case_id: int,
+    project_id: int,
+    db: Session = Depends(get_db),
+    _: dict = Depends(get_current_user),
+):
+    case_service.delete_case(db, project_id, case_id)
+    return ok({"deleted": True})
+
+
 @router.get("/cases/{case_id}/versions", summary="查看用例版本", description="列出该用例的所有历史版本快照。")
 def list_versions(
     case_id: int,
