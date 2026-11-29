@@ -5,15 +5,17 @@ from sqlalchemy.orm import Session
 
 from app.ai.chains.analysis_chain import analyze_requirement
 from app.ai.chains.case_gen_chain import generate_ui_cases as chain_generate_ui_cases
+from app.ai.chains.local_case_gen import from_text as local_cases_from_text
 from app.ai.chains.scene_chain import recognize_scene
 from app.core.celery_app import celery_app
 from app.core.db import SessionLocal
+from app.core.settings import settings
 from app.models.case import CaseVersion, TestCase
 from app.models.generation import GenerationTask
 from app.models.project import Project
 from app.models.requirement import Requirement
 from app.models.scene import TestScene
-from app.models._enums import EXEC_API_RUNNER, EXEC_BROWSER_AGENT, REVIEW_PENDING
+from app.models._enums import EXEC_API_RUNNER, EXEC_BROWSER_AGENT, REVIEW_APPROVED, REVIEW_PENDING
 from app.services.service_common import case_snapshot
 
 logger = logging.getLogger(__name__)
@@ -46,7 +48,8 @@ def _persist_cases(db: Session, project_id: int, cases, source: str, **extra) ->
             priority=item.priority,
             tags=item.tags,
             source=source,
-            review_status=REVIEW_PENDING,
+            # AI/规则生成的用例自动进入可执行状态，用户仍可在用例管理中修改或驳回
+            review_status=REVIEW_APPROVED,
             current_version=1,
             **extra,
         )
@@ -65,13 +68,22 @@ def generate_cases(self, requirement_id: int, task_id: int | None = None) -> dic
         if not req:
             raise ValueError("需求不存在")
         project = db.get(Project, req.project_id)
-        analysis = analyze_requirement(project.name, req.merged_content or "")
-        generated = chain_generate_ui_cases(project.name, analysis)
+        if not settings.llm_api_key:
+            generated = local_cases_from_text(req.merged_content or "", project.name)
+            ambiguities = ["未配置 AI 模型密钥，本次用例由本地规则生成，建议人工复核"]
+            mode = "本地规则生成"
+        else:
+            analysis = analyze_requirement(project.name, req.merged_content or "")
+            generated = chain_generate_ui_cases(project.name, analysis)
+            ambiguities = analysis.ambiguities
+            mode = "AI 生成"
         count = _persist_cases(db, project.id, generated.cases, "requirement", requirement_id=req.id)
         req.status = "generated"
         _update_task(db, task_id, "success", {
             "case_count": count,
-            "ambiguities": analysis.ambiguities,
+            "ambiguities": ambiguities,
+            "mode": mode,
+            "requirement_id": req.id,
         })
         db.commit()
         return {"case_count": count}
@@ -94,16 +106,22 @@ def generate_ui_cases(self, project_id: int, payload: dict, task_id: int | None 
             raise ValueError("项目不存在")
         from app.ai.parsers.schemas import RequirementAnalysis
 
-        analysis = RequirementAnalysis(
-            module=payload.get("module", "待确认"),
-            objective=payload.get("objective", ""),
-            business_rules=payload.get("business_rules", []),
-            test_points=payload.get("test_points", []),
-            ambiguities=payload.get("ambiguities", []),
-        )
-        generated = chain_generate_ui_cases(project.name, analysis)
+        if not settings.llm_api_key:
+            text = payload.get("text_content") or payload.get("merged_content") or ""
+            generated = local_cases_from_text(text, project.name)
+            mode = "本地规则生成"
+        else:
+            analysis = RequirementAnalysis(
+                module=payload.get("module", "待确认"),
+                objective=payload.get("objective", ""),
+                business_rules=payload.get("business_rules", []),
+                test_points=payload.get("test_points", []),
+                ambiguities=payload.get("ambiguities", []),
+            )
+            generated = chain_generate_ui_cases(project.name, analysis)
+            mode = "AI 生成"
         count = _persist_cases(db, project_id, generated.cases, "manual")
-        _update_task(db, task_id, "success", {"case_count": count})
+        _update_task(db, task_id, "success", {"case_count": count, "mode": mode})
         db.commit()
         return {"case_count": count}
     except Exception as exc:

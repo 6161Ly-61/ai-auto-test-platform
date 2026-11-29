@@ -12,12 +12,21 @@ from app.services.service_common import ensure_project_access, get_or_404
 from app.services.suite_service import suite_case_ids
 
 
-def create_run(db: Session, project_id: int, payload: dict) -> TestRun:
+def create_run(db: Session, project_id: int, payload: dict) -> tuple[TestRun, object]:
     from app.tasks.execution_tasks import execute_run
 
     ensure_project_access(db, project_id)
-    env = get_or_404(db, Environment, payload["env_id"], "环境")
-    ensure_project_access(db, project_id, env)
+    env_id = payload.get("env_id")
+    if env_id:
+        env = get_or_404(db, Environment, env_id, "环境")
+        ensure_project_access(db, project_id, env)
+    else:
+        # 普通用户不必理解“环境”概念：没指定就复用已有环境，没有则自动建一个默认环境
+        env = db.query(Environment).filter(Environment.project_id == project_id).order_by(Environment.id).first()
+        if not env:
+            env = Environment(project_id=project_id, env_name="默认环境", headless=1, timeout=30)
+            db.add(env)
+            db.flush()
 
     if payload.get("suite_id"):
         case_ids, _ = suite_case_ids(db, payload["suite_id"])
@@ -46,8 +55,8 @@ def create_run(db: Session, project_id: int, payload: dict) -> TestRun:
     db.add(run)
     db.commit()
     db.refresh(run)
-    safe_dispatch(db, "execute_run", project_id, execute_run, run.id)
-    return run
+    task = safe_dispatch(db, "execute_run", project_id, execute_run, run.id)
+    return run, task
 
 
 def get_run(db: Session, project_id: int, run_id: int) -> TestRun:
@@ -79,8 +88,9 @@ def retry_run(db: Session, project_id: int, run_id: int) -> TestRun:
     case_ids = failed_case_ids(db, old.id)
     if not case_ids:
         raise APIError(400, "该批次没有可重试的失败用例")
-    return create_run(db, project_id, {
+    run, _ = create_run(db, project_id, {
         "env_id": old.env_id,
         "case_ids": case_ids,
         "screenshot_enabled": old.screenshot_enabled,
     })
+    return run

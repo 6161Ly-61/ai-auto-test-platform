@@ -85,7 +85,7 @@ const REGISTRY = {
         {
             key: 'cases', name: '测试用例', icon: '☑',
             apis: [
-                { key: 'case.list', method: 'GET', path: '/api/projects/{project_id}/cases', name: '查看用例列表', desc: '分页查询用例',
+                { key: 'case.list', method: 'GET', path: '/api/projects/{project_id}/cases', name: '查看用例列表', desc: '查看当前项目的全部测试用例，可直接勾选执行',
                   params: [ {n:'project_id',in:'path',label:'项目ID',type:'number',req:true}, {n:'case_type',in:'query',label:'类型',type:'select',options:['','ui','api']}, {n:'review_status',in:'query',label:'评审状态'}, {n:'page',in:'query',label:'页码',type:'number',default:'1'}, {n:'page_size',in:'query',label:'每页条数',type:'number',default:'20'} ] },
                 { key: 'case.create', method: 'POST', path: '/api/projects/{project_id}/cases', name: '新建用例', desc: '手动创建测试用例',
                   params: [ {n:'project_id',in:'path',label:'项目ID',type:'number',req:true}, {n:'case_name',in:'body',label:'用例名称',req:true}, {n:'case_type',in:'body',label:'类型',type:'select',options:['ui','api'],default:'ui'}, {n:'expected',in:'body',label:'预期结果',type:'textarea'}, {n:'priority',in:'body',label:'优先级',type:'select',options:['P0','P1','P2'],default:'P2'} ] },
@@ -117,7 +117,7 @@ const REGISTRY = {
         {
             key: 'runs', name: '执行与证据', icon: '▶',
             apis: [
-                { key: 'run.create', method: 'POST', path: '/api/runs', name: '发起执行', desc: '启动一次异步测试执行',
+                { key: 'run.create', method: 'POST', path: '/api/runs', name: '发起执行', desc: '勾选测试用例后直接执行，完成后自动生成报告',
                   params: [ {n:'project_id',in:'query',label:'项目ID',type:'number',req:true}, {n:'_raw',in:'body',label:'执行配置(JSON)',type:'textarea',bodyRaw:true,default:'{\n  "env_id": 1,\n  "case_ids": [1],\n  "suite_type": "smoke",\n  "items": []\n}'} ] },
                 { key: 'run.list', method: 'GET', path: '/api/runs', name: '查看执行记录', desc: '分页查看历史执行批次',
                   params: [ {n:'project_id',in:'query',label:'项目ID',type:'number',req:true}, {n:'page',in:'query',label:'页码',type:'number',default:'1'}, {n:'page_size',in:'query',label:'每页条数',type:'number',default:'20'} ] },
@@ -159,7 +159,7 @@ const REGISTRY = {
             apis: [
                 { key: 'report.create', method: 'POST', path: '/api/reports', name: '生成报告', desc: '异步生成测试报告',
                   params: [ {n:'project_id',in:'query',label:'项目ID',type:'number',req:true}, {n:'_raw',in:'body',label:'报告参数(JSON)',type:'textarea',bodyRaw:true,default:'{\n  "name": "测试报告",\n  "run_ids": [1],\n  "export_formats": ["docx", "md"]\n}'} ] },
-                { key: 'report.list', method: 'GET', path: '/api/reports', name: '查看报告列表', desc: '列出所有报告',
+                { key: 'report.list', method: 'GET', path: '/api/reports', name: '查看报告列表', desc: '查看执行后自动生成的测试报告，支持下载',
                   params: [ {n:'project_id',in:'query',label:'项目ID',type:'number',req:true} ] },
                 { key: 'report.get', method: 'GET', path: '/api/reports/{report_id}', name: '查看报告详情', desc: '查看报告正文',
                   params: [ {n:'report_id',in:'path',label:'报告ID',type:'number',req:true}, {n:'project_id',in:'query',label:'项目ID',type:'number',req:true} ] },

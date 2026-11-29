@@ -132,8 +132,14 @@
             const group = REGISTRY.groups.find(g => g.key === gkey);
             const api = group.apis.find(a => a.key === key);
             state.currentView = gkey; state.currentApi = key;
-            renderNav(); renderApiPanel(api);
-            setHeader(api.name, `${api.method} ${api.path} — ${api.desc}`);
+            renderNav();
+            if (CUSTOM_VIEWS[key]) {
+                CUSTOM_VIEWS[key]();
+                setHeader(api.name, api.desc);
+            } else {
+                renderApiPanel(api);
+                setHeader(api.name, `${api.method} ${api.path} — ${api.desc}`);
+            }
         });
     }
 
@@ -151,7 +157,7 @@
                 <div class="spark">✦</div>
                 <div>
                     <h3>让 AI 帮你处理测试任务</h3>
-                    <p>在下方输入指令，例如“分析这份需求并生成测试用例”；也可以上传 Excel、Word、PDF 等需求文档。平台会把内容交给 AI 处理，并异步生成结果。</p>
+                    <p>在下方输入需求内容或上传 Excel、Word、PDF 文档，平台会自动生成测试用例并同步到左侧「测试用例」列表，之后可直接勾选执行、自动出报告。</p>
                     <div class="quick-prompts">
                         <span class="quick-prompt">分析这段需求并生成测试用例</span>
                         <span class="quick-prompt">提取接口清单并设计接口用例</span>
@@ -294,13 +300,18 @@
                 const cnt = result && typeof result === 'object'
                     ? (result.case_count ?? result.count ?? (Array.isArray(result.cases) ? result.cases.length : null))
                     : null;
+                const mode = result && result.mode ? result.mode : '';
                 let summary;
-                if (noKey) {
+                if (cnt > 0) {
+                    if (mode === '本地规则生成' || ambiguities.includes('本地规则生成')) {
+                        summary = `⚠️ 已生成 ${cnt} 条用例（本地规则生成，未调用 AI 模型），建议人工复核。\n点击左侧「测试用例 → 查看用例列表」即可查看并直接发起执行。`;
+                    } else {
+                        summary = `✅ 生成完成，共 ${cnt} 条测试用例。已同步到「测试用例 → 查看用例列表」，可直接发起执行。`;
+                    }
+                } else if (noKey) {
                     summary = '⚠️ 任务已执行完成，但未配置 AI 模型密钥，本次没有生成用例。\n请在项目根目录的 .env 文件中填写 LLM_API_KEY 后重新发送指令。';
                 } else if (cnt === 0) {
                     summary = '任务已执行完成，但本次没有生成用例。请检查需求内容是否足够具体，或配置 AI 模型密钥后重试。';
-                } else if (cnt != null) {
-                    summary = `✅ 生成完成，共生成 ${cnt} 条测试用例。`;
                 } else {
                     summary = '✅ 生成完成。\n' + JSON.stringify(result, null, 2).slice(0, 800);
                 }
@@ -315,17 +326,214 @@
         appendMessage('ai', '任务仍在处理中，可在「需求与场景 → 查询生成任务」中查看进度。');
     }
 
+    // ---------- 定制业务页面：用例 / 执行 / 报告 ----------
+    const CUSTOM_VIEWS = {
+        'case.list': renderCaseList,
+        'run.create': renderRunCreate,
+        'run.list': renderRunList,
+        'report.list': renderReportList
+    };
+
+    function friendlyType(t) {
+        return t === 'ui' ? '界面用例' : (t === 'api' ? '接口用例' : (t || '—'));
+    }
+    function friendlyStatus(s) {
+        const map = {
+            queued: '排队中', running: '执行中', success: '已完成', passed: '通过',
+            failed: '失败', blocked: '阻塞', error: '错误', partial: '部分通过',
+            pending: '待处理', approved: '已通过评审', rejected: '已驳回',
+            generating: '生成中', enabled: '正常'
+        };
+        return map[s] || s || '—';
+    }
+    function statusClass(s) {
+        if (['success', 'passed', 'approved', 'enabled'].includes(s)) return 'ok';
+        if (['failed', 'error', 'rejected'].includes(s)) return 'bad';
+        if (['blocked', 'partial', 'pending', 'queued', 'generating'].includes(s)) return 'warn';
+        return '';
+    }
+    function openApi(key) {
+        const group = REGISTRY.groups.find(g => g.apis.some(a => a.key === key));
+        const api = group.apis.find(a => a.key === key);
+        state.currentView = group.key;
+        state.currentApi = key;
+        renderNav();
+        if (CUSTOM_VIEWS[key]) { CUSTOM_VIEWS[key](); setHeader(api.name, api.desc); }
+        else { renderApiPanel(api); setHeader(api.name, `${api.method} ${api.path} — ${api.desc}`); }
+    }
+    async function fetchList(path) {
+        const r = await API.get(path);
+        if (!r.ok || !r.body || r.body.code !== 0) {
+            toast((r.body && r.body.message) || '加载失败', 'error');
+            return null;
+        }
+        return r.body.data || {};
+    }
+
+    async function renderCaseList() {
+        if (!requireProject()) return;
+        const body = $('contentBody');
+        body.innerHTML = `<div class="card">
+            <div class="view-head">
+                <div><h3>测试用例列表</h3><p>在 AI 指令工作台生成或上传需求后，用例会自动同步到这里。勾选后可直接发起执行。</p></div>
+                <button class="btn btn-primary" id="goRun">发起执行 →</button>
+            </div>
+            <div id="caseTableWrap"><div class="empty-hint">正在加载用例…</div></div>
+        </div>`;
+        $('goRun').onclick = () => openApi('run.create');
+        const data = await fetchList(`/api/projects/${state.selectedProject}/cases?page=1&page_size=100`);
+        if (!data) return;
+        const items = data.items || [];
+        if (!items.length) {
+            $('caseTableWrap').innerHTML = '<div class="empty-hint">当前项目还没有用例。请到「AI 指令工作台」上传需求并生成测试用例。</div>';
+            return;
+        }
+        $('caseTableWrap').innerHTML = `<table class="data-table">
+            <thead><tr><th>用例名称</th><th>类型</th><th>优先级</th><th>状态</th><th>预期结果</th><th>操作</th></tr></thead>
+            <tbody>${items.map(c => `<tr>
+                <td>${esc(c.case_name)}</td>
+                <td>${friendlyType(c.case_type)}</td>
+                <td>${esc(c.priority || '—')}</td>
+                <td><span class="status-pill ${statusClass(c.review_status)}">${friendlyStatus(c.review_status)}</span></td>
+                <td><div class="case-desc" title="${esc(c.expected || '')}">${esc(c.expected || '—')}</div></td>
+                <td><button class="link-btn" data-run-case="${c.id}">执行</button></td>
+            </tr>`).join('')}</tbody></table>`;
+        $('caseTableWrap').querySelectorAll('[data-run-case]').forEach(btn => {
+            btn.onclick = () => {
+                state.preselectCases = [Number(btn.getAttribute('data-run-case'))];
+                openApi('run.create');
+            };
+        });
+    }
+
+    async function renderRunCreate() {
+        if (!requireProject()) return;
+        const body = $('contentBody');
+        body.innerHTML = `<div class="card">
+            <div class="view-head">
+                <div><h3>发起执行</h3><p>从下面的用例中勾选要执行的项目，点击"开始执行"即可。系统会自动生成测试报告。</p></div>
+                <button class="btn" id="reloadCases">刷新用例</button>
+            </div>
+            <div id="runCaseWrap"><div class="empty-hint">正在加载用例…</div></div>
+            <div class="panel-actions">
+                <button class="btn btn-primary" id="startRun">▶ 开始执行</button>
+                <button class="btn" id="selectAll">全选</button>
+                <button class="btn" id="selectNone">全不选</button>
+            </div>
+            <div id="runProgress"></div>
+        </div>`;
+        $('reloadCases').onclick = renderRunCreate;
+        await loadRunCases();
+        $('selectAll').onclick = () => document.querySelectorAll('.run-case input').forEach(i => { i.checked = true; });
+        $('selectNone').onclick = () => document.querySelectorAll('.run-case input').forEach(i => { i.checked = false; });
+        $('startRun').onclick = startRun;
+    }
+
+    async function loadRunCases() {
+        const wrap = $('runCaseWrap');
+        if (!wrap) return;
+        const data = await fetchList(`/api/projects/${state.selectedProject}/cases?page=1&page_size=100`);
+        if (!data) return;
+        const items = data.items || [];
+        if (!items.length) {
+            wrap.innerHTML = '<div class="empty-hint">暂无用例。请先到 AI 指令工作台生成测试用例。</div>';
+            return;
+        }
+        const preselect = state.preselectCases || [];
+        wrap.innerHTML = `<div class="run-case-list">${items.map(c => `<label class="run-case">
+            <input type="checkbox" class="run-case-check" value="${c.id}" ${preselect.includes(c.id) ? 'checked' : ''}>
+            <span><span class="case-name">${esc(c.case_name)}</span>
+            <span class="case-meta"> · ${friendlyType(c.case_type)} · ${esc(c.priority || 'P2')} · ${friendlyStatus(c.review_status)}<br>
+            ${esc(c.expected || '未填写预期结果')}</span></span>
+        </label>`).join('')}</div>`;
+        state.preselectCases = [];
+    }
+
+    async function startRun() {
+        const ids = Array.from(document.querySelectorAll('.run-case-check:checked')).map(i => Number(i.value));
+        if (!ids.length) { toast('请至少勾选一条测试用例', 'error'); return; }
+        const btn = $('startRun');
+        btn.disabled = true; btn.textContent = '执行中…';
+        const progress = $('runProgress');
+        progress.innerHTML = '<div class="run-stats">正在提交执行任务，请稍候…</div>';
+        try {
+            const r = await API.post(`/api/runs?project_id=${state.selectedProject}`, { case_ids: ids });
+            if (!r.ok || !r.body || r.body.code !== 0) {
+                progress.innerHTML = `<div class="run-stats">发起失败：${esc((r.body && r.body.message) || '未知错误')}</div>`;
+                return;
+            }
+            const { run_id, task_id } = r.body.data;
+            progress.innerHTML = `<div class="run-stats">已发起批次 #${run_id}，正在执行 ${ids.length} 条用例…</div>`;
+            let final = null;
+            for (let i = 0; i < 90; i++) {
+                await new Promise(res => setTimeout(res, 1000));
+                const t = await API.getTask(state.selectedProject, task_id);
+                if (!t.ok || !t.body || t.body.code !== 0) continue;
+                final = t.body.data || {};
+                if (['success', 'failed', 'error'].includes(final.status)) break;
+            }
+            const run = await fetchList(`/api/runs/${run_id}?project_id=${state.selectedProject}`);
+            let items = [];
+            for (let i = 0; i < 15; i++) {
+                const reports = await fetchList(`/api/reports?project_id=${state.selectedProject}`);
+                items = Array.isArray(reports) ? reports : ((reports && reports.items) || []);
+                if (items.length && !['pending', 'generating', 'queued'].includes(items[0].status)) break;
+                await new Promise(res => setTimeout(res, 1000));
+            }
+            const latest = items[0];
+            const reportHtml = latest
+                ? `<div class="view-head" style="margin-top:14px"><div><h3>自动生成的报告</h3><p>${esc(latest.name)} · ${friendlyStatus(latest.status)}</p></div>
+                   <div class="report-links">
+                     <button class="link-btn" data-dl="docx" data-id="${latest.id}">下载 Word</button>
+                     <button class="link-btn" data-dl="md" data-id="${latest.id}">下载 Markdown</button>
+                     <button class="link-btn" data-dl="html" data-id="${latest.id}">下载网页版</button>
+                   </div></div>`
+                : '<div class="view-head" style="margin-top:14px"><p>报告正在生成中，可稍后在「测试报告」中查看。</p></div>';
+            const hint = run && run.error > 0
+                ? '<p style="font-size:12px;color:var(--text-3);margin-top:12px;line-height:1.7">提示：界面用例需要 agent-browser 浏览器服务配合执行，未启动时结果会如实记为"错误"，不会误判为通过。接口用例不受影响。详情可查看报告。</p>'
+                : '';
+            progress.innerHTML = `<div class="view-head" style="margin-top:16px"><h3>执行完成</h3>
+                <span class="status-pill ${statusClass(run && run.status)}">${friendlyStatus(run && run.status)}</span></div>
+                <div class="run-stats">
+                    <div><b>${run ? run.total : '—'}</b>用例总数</div>
+                    <div><b>${run ? run.passed : '—'}</b>通过</div>
+                    <div><b>${run ? run.failed : '—'}</b>失败</div>
+                    <div><b>${run ? run.blocked : '—'}</b>阻塞</div>
+                    <div><b>${run ? run.error : '—'}</b>错误</div>
+                </div>${hint}${reportHtml}`;
+            progress.querySelectorAll('[data-dl]').forEach(b => {
+                b.onclick = async () => {
+                    try {
+                        await API.download(`/api/reports/${b.getAttribute('data-id')}/download?project_id=${state.selectedProject}&format=${b.getAttribute('data-dl')}`,
+                            `测试报告.${b.getAttribute('data-dl')}`);
+                    } catch (e) { toast(e.message, 'error'); }
+                };
+            });
+        } catch (e) {
+            progress.innerHTML = `<div class="run-stats">出错：${esc(e.message)}</div>`;
+        } finally {
+            btn.disabled = false; btn.textContent = '▶ 开始执行';
+        }
+    }
+
     // ---------- 通用接口调用面板 ----------
     function renderApiPanel(api) {
         const body = $('contentBody');
-        const params = api.params || [];
+        // 项目统一由顶部选择器决定，不再要求用户填写“项目ID”
+        const params = (api.params || []).filter(p => p.n !== 'project_id');
         const fields = params.map(p => {
             const full = (p.type === 'textarea' || p.label.includes('JSON'));
             const req = p.req ? '<span class="req">*</span>' : '';
             let input;
             if (p.type === 'select') {
                 input = `<select data-param="${p.n}" data-in="${p.in}">
-                    ${(p.options || []).map(o => `<option value="${esc(o)}" ${o === p.default ? 'selected' : ''}>${esc(o || '（全部）')}</option>`).join('')}
+                    ${(p.options || []).map(o => {
+                        let label = o || '（全部）';
+                        if (p.n === 'case_type') label = o === 'ui' ? '界面用例' : (o === 'api' ? '接口用例' : '（全部）');
+                        if (p.n === 'role') label = ({admin:'管理员', test_lead:'测试负责人', test_engineer:'测试工程师'})[o] || o;
+                        if (p.n === 'status' && ['new','fixed','retesting','closed'].includes(o)) label = ({new:'新建', fixed:'已修复', retesting:'复测中', closed:'已关闭'})[o];
+                        return `<option value="${esc(o)}" ${o === p.default ? 'selected' : ''}>${esc(label)}</option>`;
+                    }).join('')}
                 </select>`;
             } else if (p.type === 'textarea') {
                 input = `<textarea data-param="${p.n}" data-in="${p.in}" placeholder="请输入 JSON">${esc(p.default || '')}</textarea>`;
@@ -339,9 +547,6 @@
                 ${p.bodyRaw ? '<span class="hint">此内容将作为完整请求体发送</span>' : ''}
             </div>`;
         }).join('');
-
-        const prefillProject = (api.path.includes('{project_id}') || params.some(p => p.n === 'project_id'))
-            && state.selectedProject;
 
         body.innerHTML = `
         <div class="card api-panel">
@@ -369,15 +574,15 @@
         $('btnCall').onclick = () => callApi(api);
         $('btnClear').onclick = () => $('responseBox').classList.add('hidden');
 
-        if (prefillProject) {
-            body.querySelectorAll('[data-param="project_id"]').forEach(el => { el.value = state.selectedProject; });
-        }
     }
 
     async function callApi(api) {
         const inputs = document.querySelectorAll('.api-panel [data-param]');
-        let path = api.path;
+        const needsProject = api.path.includes('{project_id}') || (api.params || []).some(p => p.n === 'project_id');
+        if (needsProject && !state.selectedProject) { toast('请先在顶部选择项目', 'error'); return; }
+        let path = api.path.replace('{project_id}', encodeURIComponent(state.selectedProject || ''));
         const query = {};
+        if (needsProject && !api.path.includes('{project_id}')) query.project_id = state.selectedProject;
         const bodyObj = {};
         let rawBody = null;
 
@@ -417,6 +622,90 @@
         badge.textContent = 'HTTP ' + r.status;
         badge.className = 'status-badge ' + (r.ok ? 'status-ok' : 'status-err');
         out.textContent = JSON.stringify(r.body, null, 2);
+    }
+
+    async function renderRunList() {
+        if (!requireProject()) return;
+        const body = $('contentBody');
+        body.innerHTML = `<div class="card">
+            <div class="view-head"><div><h3>执行记录</h3><p>这里查看每次执行的统计结果，点击"查看结果"可看每条用例的状态。</p></div>
+            <button class="btn btn-primary" id="goRun2">发起执行 →</button></div>
+            <div id="runTableWrap"><div class="empty-hint">正在加载执行记录…</div></div>
+        </div>`;
+        $('goRun2').onclick = () => openApi('run.create');
+        const data = await fetchList(`/api/runs?project_id=${state.selectedProject}&page=1&page_size=50`);
+        if (!data) return;
+        const items = data.items || [];
+        if (!items.length) {
+            $('runTableWrap').innerHTML = '<div class="empty-hint">还没有执行记录。先到「发起执行」勾选用例开始一次测试吧。</div>';
+            return;
+        }
+        $('runTableWrap').innerHTML = `<table class="data-table">
+            <thead><tr><th>批次</th><th>状态</th><th>用例数</th><th>通过</th><th>失败</th><th>阻塞</th><th>错误</th><th>时间</th><th>操作</th></tr></thead>
+            <tbody>${items.map(r => `<tr>
+                <td>#${r.id}</td>
+                <td><span class="status-pill ${statusClass(r.status)}">${friendlyStatus(r.status)}</span></td>
+                <td>${r.total}</td><td>${r.passed}</td><td>${r.failed}</td><td>${r.blocked}</td><td>${r.error}</td>
+                <td>${esc((r.created_at || '').slice(0, 19).replace('T', ' '))}</td>
+                <td><button class="link-btn" data-result="${r.id}">查看结果</button></td>
+            </tr>`).join('')}</tbody></table>`;
+        $('runTableWrap').querySelectorAll('[data-result]').forEach(b => {
+            b.onclick = async () => {
+                const runId = b.getAttribute('data-result');
+                const res = await fetchList(`/api/runs/${runId}/results?project_id=${state.selectedProject}`);
+                if (!res) return;
+                const rows = [
+                    ...(res.ui || []).map(x => ({ ...x, type: '界面用例' })),
+                    ...(res.api || []).map(x => ({ ...x, type: '接口用例' }))
+                ];
+                const html = rows.length
+                    ? `<table class="data-table"><thead><tr><th>用例编号</th><th>类型</th><th>状态</th><th>说明</th></tr></thead><tbody>
+                       ${rows.map(x => `<tr><td>#${x.case_id}</td><td>${x.type}</td>
+                       <td><span class="status-pill ${statusClass(x.status)}">${friendlyStatus(x.status)}</span></td>
+                       <td>${esc(x.llm_comment || x.error_msg || '—')}</td></tr>`).join('')}
+                       </tbody></table>`
+                    : '<div class="empty-hint">该批次暂无用例结果</div>';
+                showModal(`批次 #${runId} 的结果`, html);
+            };
+        });
+    }
+
+    async function renderReportList() {
+        if (!requireProject()) return;
+        const body = $('contentBody');
+        body.innerHTML = `<div class="card">
+            <div class="view-head"><div><h3>测试报告</h3><p>每次执行完成后，系统会自动在这里生成一份报告，可下载 Word / Markdown / 网页版。</p></div>
+            <button class="btn" id="refreshReports">刷新列表</button></div>
+            <div id="reportWrap"><div class="empty-hint">正在加载报告…</div></div>
+        </div>`;
+        $('refreshReports').onclick = renderReportList;
+        const data = await fetchList(`/api/reports?project_id=${state.selectedProject}`);
+        if (!data) return;
+        const items = Array.isArray(data) ? data : (data.items || []);
+        if (!items.length) {
+            $('reportWrap').innerHTML = '<div class="empty-hint">暂无报告。发起一次执行后会自动生成。</div>';
+            return;
+        }
+        $('reportWrap').innerHTML = `<table class="data-table">
+            <thead><tr><th>报告名称</th><th>状态</th><th>生成时间</th><th>下载</th></tr></thead>
+            <tbody>${items.map(r => `<tr>
+                <td>${esc(r.name)}</td>
+                <td><span class="status-pill ${statusClass(r.status)}">${friendlyStatus(r.status)}</span></td>
+                <td>${esc((r.created_at || '').slice(0, 19).replace('T', ' '))}</td>
+                <td><div class="report-links">
+                    <button class="link-btn" data-report="${r.id}" data-fmt="docx">Word</button>
+                    <button class="link-btn" data-report="${r.id}" data-fmt="md">Markdown</button>
+                    <button class="link-btn" data-report="${r.id}" data-fmt="html">网页版</button>
+                </div></td>
+            </tr>`).join('')}</tbody></table>`;
+        $('reportWrap').querySelectorAll('[data-report]').forEach(b => {
+            b.onclick = async () => {
+                try {
+                    await API.download(`/api/reports/${b.getAttribute('data-report')}/download?project_id=${state.selectedProject}&format=${b.getAttribute('data-fmt')}`,
+                        `测试报告.${b.getAttribute('data-fmt')}`);
+                } catch (e) { toast(e.message, 'error'); }
+            };
+        });
     }
 
     // ---------- 初始化 ----------

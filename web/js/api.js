@@ -60,14 +60,33 @@ const API = {
 
     uploadRequirement(projectId, text, files) {
         const fd = new FormData();
-        if (text) fd.append('text_content', text);
         (files || []).forEach(f => fd.append('files', f));
-        fd.append('project_id', String(projectId));
-        return this.request('POST', `/api/projects/${projectId}/requirements`, { formData: fd, json: false });
+        // 后端将文字内容作为查询参数接收，放在表单里会被忽略
+        const qs = text ? '?text_content=' + encodeURIComponent(text) : '';
+        return this.request('POST', `/api/projects/${projectId}/requirements${qs}`, { formData: fd, json: false });
     },
 
     getTask(projectId, taskId) {
         return this.get(`/api/generation-tasks/${taskId}?project_id=${projectId}`);
+    },
+
+    async download(path, filename) {
+        const res = await fetch(this.base + path, { headers: this.headers(false) });
+        if (res.status === 401) {
+            this.setToken('');
+            if (window.ATP && window.ATP.showLogin) window.ATP.showLogin();
+            throw new Error('登录已失效，请重新登录');
+        }
+        if (!res.ok) throw new Error('下载失败（HTTP ' + res.status + '）');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename || 'download';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
     }
 };
 

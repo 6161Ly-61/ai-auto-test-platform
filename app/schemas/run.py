@@ -14,7 +14,7 @@ class SuiteCreate(ORMModel):
 
 
 class RunCreate(ORMModel):
-    env_id: int
+    env_id: int | None = None
     suite_id: int | None = None
     case_ids: list[int] = Field(default_factory=list)
     screenshot_enabled: int = 1

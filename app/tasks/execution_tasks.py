@@ -167,7 +167,31 @@ def execute_run(self, run_id: int, task_id: int | None = None) -> dict:
         )
         run.finished_at = datetime.utcnow()
         db.commit()
-        return {"run_id": run_id, "status": run.status, **counters}
+
+        # 执行完成自动生成报告，用户无需再手动填写报告参数
+        report_id = None
+        try:
+            from app.tasks.generation_tasks import _update_task
+
+            _update_task(db, task_id, "success", {
+                "run_id": run_id, "status": run.status, **counters,
+            })
+        except Exception:
+            logger.exception("回写执行任务状态失败 task=%s", task_id)
+        try:
+            from app.services.report_service import create_report
+
+            report = create_report(db, run.project_id, {
+                "report_name": f"执行报告 #{run_id}",
+                "scope_type": "selected_runs",
+                "scope_ids": [run_id],
+                "export_formats": ["docx", "md", "html"],
+            })
+            report_id = report.id
+        except Exception:
+            logger.exception("执行后自动生成报告失败 run=%s", run_id)
+
+        return {"run_id": run_id, "status": run.status, "report_id": report_id, **counters}
     except Exception as exc:
         db.rollback()
         logger.exception("批次执行失败 run=%s", run_id)
@@ -176,6 +200,23 @@ def execute_run(self, run_id: int, task_id: int | None = None) -> dict:
             run.status = RUN_FAILED
             run.finished_at = datetime.utcnow()
             db.commit()
+            try:
+                from app.tasks.generation_tasks import _update_task
+
+                _update_task(db, task_id, "failed", error=str(exc))
+            except Exception:
+                logger.exception("回写执行任务失败状态异常 task=%s", task_id)
+            try:
+                from app.services.report_service import create_report
+
+                create_report(db, run.project_id, {
+                    "report_name": f"执行报告 #{run_id}（异常终止）",
+                    "scope_type": "selected_runs",
+                    "scope_ids": [run_id],
+                    "export_formats": ["docx", "md", "html"],
+                })
+            except Exception:
+                logger.exception("异常批次自动生成报告失败 run=%s", run_id)
         raise
     finally:
         db.close()

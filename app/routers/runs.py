@@ -20,8 +20,8 @@ def create_run(
     db: Session = Depends(get_db),
     _: dict = Depends(require_role("test_lead")),
 ):
-    run = run_service.create_run(db, project_id, payload.model_dump())
-    return ok({"run_id": run.id, "status": run.status})
+    run, task = run_service.create_run(db, project_id, payload.model_dump())
+    return ok({"run_id": run.id, "status": run.status, "task_id": task.id})
 
 
 @router.get("/runs", summary="查看执行记录", description="分页查询历史执行批次及其通过、失败统计。")
