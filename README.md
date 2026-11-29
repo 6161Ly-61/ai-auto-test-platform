@@ -8,6 +8,17 @@
 
 ## 一、快速开始（新手照做即可）
 
+### 最快启动方式：双击「一键启动.bat」（不用打开 PyCharm）
+
+在项目根目录双击 **`一键启动.bat`**：自动检查运行环境 → 启动平台 → 启动完成后自动打开浏览器（<http://127.0.0.1:8000/>）。
+
+- 第一次在没装过依赖的电脑上运行，会自动创建 `.venv` 并安装依赖，需要几分钟，请耐心等待；
+- 关闭黑色窗口即停止平台，想再启动就再双击一次；
+- 想放到桌面：右键 `一键启动.bat` → 发送到 → 桌面快捷方式；
+- 如果窗口一闪而过，说明自动安装依赖失败，请先按下面的 PyCharm 方式装好依赖再试。
+
+> 下面是从 PyCharm 启动的方式，与双击「一键启动.bat」二选一即可。
+
 ### 第 1 步：用 PyCharm 打开项目
 
 1. 打开 PyCharm，点 **File → Open**（中文界面为"文件 → 打开"）。
@@ -176,3 +187,26 @@ Python 3.11+ / FastAPI / SQLAlchemy 2.x / Celery + Redis / httpx / agent-browser
 | 正式并发与 MySQL | 开发期用 SQLite 即可；大规模并发需配置 MySQL + Redis + Celery worker |
 
 > 白名单：出于安全，平台只允许访问登记过的域名（默认 `demo.com,api.demo.com`）。测公司系统前，把其域名加入 `app/core/settings.py` 的 `allowed_domains` 后重启即可。
+
+## 八、自检：一键全流程验收
+
+项目自带一个验收脚本，能自动把「登录 → 建项目 → AI 生成用例 → 附件生成 → 评审 → 导出 Excel → 套件 → 发起执行 → 报告下载 → 缺陷登记/复测 → 删除用例 → 保护性校验」跑一遍，逐项打勾。
+
+**用法（建议用独立临时环境，不动正式数据）**：
+
+1. 另开一个命令行窗口，在项目根目录执行（Windows）：
+
+   ```bat
+   set DATABASE_URL=sqlite+pysqlite:///C:/Users/Public/atp_e2e.db
+   .venv\Scripts\python.exe -c "import uvicorn; from app.main import app; uvicorn.run(app, host='127.0.0.1', port=8011, log_level='warning')"
+   ```
+
+2. 再开一个窗口执行验收：
+
+   ```bat
+   .venv\Scripts\python.exe tools\e2e_acceptance.py http://127.0.0.1:8011
+   ```
+
+3. 看到 `通过 41/41 项` 即表示全流程正常；任何一项 FAIL 会打印具体原因。
+
+> 也可以让脚本直接跑在你正在使用的平台上（`python tools\e2e_acceptance.py http://127.0.0.1:8000`），但会在正式库里留下一个名为「全流程验收-xxxxxx」的临时项目及其数据，验收后可手动在「项目」里清理（项目内有数据时平台会阻止直接删除）。

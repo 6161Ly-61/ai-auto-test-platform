@@ -79,7 +79,7 @@ def retest_defect(db: Session, project_id: int, defect_id: int) -> dict:
     result = get_or_404(db, model, defect.case_result_id, "用例结果")
     # 复用原批次环境，避免依赖调用方传入 env_id
     original = get_or_404(db, TestRun, result.run_id, "执行批次")
-    new_run = create_run(db, project_id, {
+    new_run, _task = create_run(db, project_id, {
         "env_id": original.env_id,
         "case_ids": [result.case_id],
         "screenshot_enabled": original.screenshot_enabled,

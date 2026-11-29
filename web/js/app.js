@@ -55,6 +55,7 @@
         test_engineer:'测试工程师', enabled:'启用', disabled:'停用', pending:'待评审',
         generating:'生成中', approved:'已通过评审', rejected:'已驳回', queued:'排队中',
         running:'执行中', success:'已完成', succeeded:'已完成', partial:'部分通过',
+        passed:'通过', failed:'失败', blocked:'阻塞', error:'错误', pending_review:'待人工复核',
         new:'新建', fixed:'已修复', retesting:'复测中', closed:'已关闭',
         smoke:'冒烟测试', regression:'回归测试', api_only:'仅接口', mixed:'混合',
         requirement_analysis:'需求分析', case_gen:'用例生成', scene_recognize:'场景识别',
@@ -75,7 +76,7 @@
     function statusClass(s) {
         if (['success','succeeded','passed','approved','enabled','fixed','closed'].includes(s)) return 'ok';
         if (['failed','error','rejected'].includes(s)) return 'bad';
-        if (['blocked','partial','pending','queued','generating','new','retesting'].includes(s)) return 'warn';
+        if (['blocked','partial','pending','pending_review','queued','generating','new','retesting'].includes(s)) return 'warn';
         return '';
     }
     function formatDate(v) {
@@ -660,8 +661,11 @@
             (res.body.data.api || []).forEach(x => rows.push({id:x.id, type:'api', label:`批次 #${run.id} · 接口用例 #${x.case_id}（${friendlyStatus(x.status)}）`}));
         }
         if (!rows.length) { sel.innerHTML = '<option value="">暂无测试结果，请先发起执行</option>'; return; }
-        sel.innerHTML = '<option value="">请选择测试结果</option>' + rows.map(x =>
-            `<option value="${x.id}|${x.type}" ${String(selected) === `${x.id}|${x.type}` ? 'selected' : ''}>${esc(x.label)}</option>`).join('');
+        sel.innerHTML = '<option value="">请选择测试结果</option>' + rows.map(x => {
+            const val = `${x.id}|${x.type}`;
+            const isSel = String(selected) === val || String(selected) === String(x.id);
+            return `<option value="${val}" ${isSel ? 'selected' : ''}>${esc(x.label)}</option>`;
+        }).join('');
     }
 
     function collectForm(api, root) {
@@ -1174,7 +1178,7 @@
                   <button class="link-btn" data-dl="html" data-id="${latest.id}">下载网页版</button>
                 </div></div>` : '<div class="view-head" style="margin-top:14px"><p>报告正在生成中，可稍后在「测试报告」中查看。</p></div>';
             const hint = run && run.error > 0
-                ? '<p style="font-size:12px;color:var(--text-3);margin-top:12px;line-height:1.7">提示：界面用例需要 agent-browser 浏览器服务配合执行，未启动时结果会如实记为"错误"，不会误判为通过。接口用例不受影响。详情可查看报告。</p>' : '';
+                ? '<p style="font-size:12px;color:var(--text-3);margin-top:12px;line-height:1.7">提示：界面用例需要 agent-browser 浏览器服务配合执行，未启动时结果会如实记为"待人工复核"，不会误判为通过。接口用例不受影响。详情可查看报告。</p>' : '';
             progress.innerHTML = `<div class="view-head" style="margin-top:16px"><h3>执行完成</h3>
                 <span class="status-pill ${statusClass(run && run.status)}">${friendlyStatus(run && run.status)}</span></div>
                 <div class="run-stats">
