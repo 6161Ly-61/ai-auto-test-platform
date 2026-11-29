@@ -27,6 +27,69 @@ def step(title: str) -> None:
     print("\n== " + title + " ==")
 
 
+def _make_xlsx(rows: list[list[str]]) -> bytes:
+    """用标准库生成最小可用 xlsx，作为上传测试素材（不依赖被测代码）。"""
+    import io
+    import zipfile
+    from xml.sax.saxutils import escape
+
+    def col_name(index: int) -> str:
+        name = ""
+        index += 1
+        while index:
+            index, rem = divmod(index - 1, 26)
+            name = chr(65 + rem) + name
+        return name
+
+    sheet_rows = []
+    for r, row in enumerate(rows, 1):
+        cells = "".join(
+            f'<c r="{col_name(c)}{r}" t="inlineStr"><is><t>{escape(str(v))}</t></is></c>'
+            for c, v in enumerate(row)
+        )
+        sheet_rows.append(f'<row r="{r}">{cells}</row>')
+    sheet = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        "<sheetData>" + "".join(sheet_rows) + "</sheetData></worksheet>"
+    )
+    content_types = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        "</Types>"
+    )
+    rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+        "</Relationships>"
+    )
+    workbook = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        '<sheets><sheet name="需求" sheetId="1" r:id="rId1"/></sheets></workbook>'
+    )
+    wb_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+        "</Relationships>"
+    )
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("[Content_Types].xml", content_types)
+        archive.writestr("_rels/.rels", rels)
+        archive.writestr("xl/workbook.xml", workbook)
+        archive.writestr("xl/_rels/workbook.xml.rels", wb_rels)
+        archive.writestr("xl/worksheets/sheet1.xml", sheet)
+    return buffer.getvalue()
+
+
 def main() -> int:
     client = httpx.Client(base_url=BASE, timeout=TIMEOUT)
 
@@ -106,12 +169,16 @@ def main() -> int:
     items = r.json().get("data", {}).get("items") or []
     check("生成的用例已同步到用例列表", len(items) > 0, f"共 {len(items)} 条")
 
-    step("5. 附件上传生成用例（Word/文本类文件）")
-    fname = "登录需求说明.txt"
-    content = "购物车需求：加入商品后购物车金额正确累加，删除商品后金额相应减少。".encode("utf-8")
+    step("5. 附件上传生成用例（Excel）")
+    fname = "购物车需求.xlsx"
+    content = _make_xlsx([
+        ["需求编号", "功能", "描述"],
+        ["R-001", "购物车加购", "加入商品后购物车金额正确累加"],
+        ["R-002", "购物车删除", "删除商品后金额相应减少"],
+    ])
     r = client.post(
         f"/api/projects/{pid}/requirements",
-        files=[("files", (fname, content, "text/plain"))],
+        files=[("files", (fname, content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))],
     )
     ok = r.status_code == 200 and r.json().get("code") == 0
     t2 = r.json().get("data", {}).get("task_id") if ok else None

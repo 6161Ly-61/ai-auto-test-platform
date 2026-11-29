@@ -360,7 +360,7 @@
                         <div class="composer-bar">
                             <div class="composer-tools">
                                 <button class="btn-attach" id="btnAttach">＋ 添加附件</button>
-                                <span class="attach-hint">支持 Excel / Word / PDF / TXT / MD，单个不超过 20MB</span>
+                                <span class="attach-hint">支持 Excel(.xlsx) / Word(.docx) / PDF / TXT / MD / CSV，单个不超过 20MB</span>
                                 <input type="file" id="fileInput" multiple hidden
                                     accept=".xlsx,.xls,.docx,.doc,.pdf,.txt,.md,.csv">
                             </div>
