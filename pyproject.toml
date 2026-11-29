@@ -1,0 +1,14 @@
+[project]
+name = "ai-auto-test-platform"
+version = "1.0.0"
+description = "AI 自动化测试平台：Web UI 测试与 HTTP 接口测试统一管理"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

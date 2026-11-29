@@ -1,0 +1,30 @@
+fastapi>=0.110
+uvicorn[standard]>=0.27
+sqlalchemy>=2.0
+pydantic>=2.6
+pydantic-settings>=2.0
+alembic>=1.13
+pymysql>=1.1
+langchain>=0.2
+langchain-core>=0.2
+langchain-openai>=0.1
+celery>=5.3
+redis>=5.0
+httpx>=0.27
+python-multipart>=0.0.9
+python-docx>=1.1
+pypdf>=4.0
+markdown>=3.6
+jsonpath-ng>=1.6
+jsonschema>=4.21
+playwright>=1.44
+
+# --- 审校补充：工程必需依赖 ---
+cryptography>=42.0
+PyYAML>=6.0
+python-jose[cryptography]>=3.3
+passlib[bcrypt]>=1.7
+
+# --- 平台自测 ---
+pytest>=8.0
+pytest-asyncio>=0.23
