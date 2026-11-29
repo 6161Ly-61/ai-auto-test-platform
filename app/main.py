@@ -1,7 +1,10 @@
 """FastAPI 入口：路由注册、异常处理与启动初始化。"""
 import logging
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.core.response import register_exception_handlers
 from app.core.settings import settings
@@ -22,6 +25,16 @@ app = FastAPI(
 )
 
 register_exception_handlers(app)
+
+# 前端静态资源与首页（基于项目根目录定位）
+WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+if WEB_DIR.is_dir():
+    app.mount("/web", StaticFiles(directory=str(WEB_DIR)), name="web")
+
+    @app.get("/", include_in_schema=False)
+    def index() -> FileResponse:
+        return FileResponse(str(WEB_DIR / "index.html"))
+
 
 for module in (
     auth, projects, requirements, apis, cases, suites,

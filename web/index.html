@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 自动化测试平台</title>
+    <link rel="stylesheet" href="/web/css/style.css">
+</head>
+<body>
+<div class="app">
+    <!-- 顶部栏 -->
+    <header class="topbar">
+        <div class="brand">
+            <div class="brand-icon">AI</div>
+            <div class="brand-text">
+                <div class="brand-title">AI 自动化测试平台</div>
+                <div class="brand-sub">Web UI 与接口测试统一管理</div>
+            </div>
+        </div>
+        <div class="topbar-right">
+            <div class="project-picker">
+                <label for="projectSelect">当前项目</label>
+                <select id="projectSelect">
+                    <option value="">请先选择项目</option>
+                </select>
+            </div>
+            <div class="user-box" id="userBox">
+                <span class="user-avatar">管</span>
+                <span class="user-name">管理员</span>
+                <button class="btn-logout" id="btnLogout">退出</button>
+            </div>
+        </div>
+    </header>
+
+    <div class="layout">
+        <!-- 左侧导航 -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-title">功能导航</div>
+            <nav id="navList"></nav>
+            <div class="sidebar-foot">
+                <div class="status-dot"></div>
+                <span>服务运行中</span>
+            </div>
+        </aside>
+
+        <!-- 主内容区 -->
+        <main class="main">
+            <div class="content-header">
+                <button class="mobile-menu" id="mobileMenu">☰</button>
+                <div>
+                    <h1 id="pageTitle">AI 指令工作台</h1>
+                    <p id="pageDesc">用自然语言下达测试任务，或上传需求文档让 AI 自动生成测试用例</p>
+                </div>
+            </div>
+            <div class="content-body" id="contentBody"></div>
+        </main>
+    </div>
+</div>
+
+<!-- 登录弹窗 -->
+<div class="modal-mask" id="loginMask">
+    <div class="modal login-modal">
+        <div class="login-head">
+            <div class="brand-icon big">AI</div>
+            <h2>登录测试平台</h2>
+            <p>请输入账号密码以继续使用</p>
+        </div>
+        <form id="loginForm">
+            <div class="form-group">
+                <label>用户名</label>
+                <input type="text" id="loginUser" value="admin" autocomplete="username" required>
+            </div>
+            <div class="form-group">
+                <label>密码</label>
+                <input type="password" id="loginPass" value="admin123" autocomplete="current-password" required>
+            </div>
+            <div class="login-error" id="loginError"></div>
+            <button type="submit" class="btn btn-primary btn-block">登录</button>
+        </form>
+        <div class="login-tip">默认账号 admin / admin123</div>
+    </div>
+</div>
+
+<!-- 通用弹窗 -->
+<div class="modal-mask hidden" id="genericMask">
+    <div class="modal">
+        <div class="modal-head">
+            <h2 id="genericTitle">提示</h2>
+            <button class="modal-close" id="genericClose">×</button>
+        </div>
+        <div class="modal-body" id="genericBody"></div>
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="/web/js/api.js"></script>
+<script src="/web/js/registry.js"></script>
+<script src="/web/js/app.js"></script>
+</body>
+</html>
